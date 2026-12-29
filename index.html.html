@@ -1,0 +1,1744 @@
+<!DOCTYPE html>
+<html lang="en" class="dark">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>30-Day Glow-Up & Fitness Tracker</title>
+    <meta name="description" content="A lifetime glow-up habit tracker, daily prayer checklist, hydration log, and customizable workout split." />
+    <!-- Tailwind CSS -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    <script>
+        tailwind.config = {
+            darkMode: 'class',
+            theme: {
+                extend: {
+                    colors: {
+                        brand: {
+                            50: '#ecfdf5',
+                            100: '#d1fae5',
+                            400: '#34d399',
+                            500: '#10b981',
+                            600: '#059669',
+                            900: '#064e3b',
+                            accent: '#10B981',
+                            accentHover: '#059669',
+                            darkBg: '#0b0f17',
+                            cardBg: '#131b2e',
+                            border: '#1f293d'
+                        }
+                    },
+                    fontFamily: {
+                        sans: ['Inter', 'sans-serif'],
+                    }
+                }
+            }
+        }
+    </script>
+    <!-- Google Fonts -->
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700;800&display=swap" rel="stylesheet">
+    <!-- FontAwesome Icons -->
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
+    <!-- Canvas Confetti -->
+    <script src="https://cdn.jsdelivr.net/npm/canvas-confetti@1.6.0/dist/confetti.browser.min.js"></script>
+    <!-- Firebase SDKs with Real Google Authentication -->
+    <script type="module">
+        import { initializeApp } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-app.js";
+        import { getAuth, signInWithPopup, GoogleAuthProvider, signOut, createUserWithEmailAndPassword, signInWithEmailAndPassword, onAuthStateChanged } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-auth.js";
+        import { getFirestore, doc, getDoc, setDoc } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-firestore.js";
+
+        window.GoogleAuthProvider = GoogleAuthProvider;
+        window.doc = doc;
+        window.getDoc = getDoc;
+        window.setDoc = setDoc;
+        window.cloudReady = false;
+        window.signInWithPopup = signInWithPopup;
+        window.signOut = signOut;
+        window.createUserWithEmailAndPassword = createUserWithEmailAndPassword;
+        window.signInWithEmailAndPassword = signInWithEmailAndPassword;
+
+        try {
+            const defaultFirebaseConfig = {
+                apiKey: "AIzaSyAdw6ekOe54jr78ecrGB6b-mb0mbWUuc4s",
+                authDomain: "glow-up-tracker-b2fa5.firebaseapp.com",
+                projectId: "glow-up-tracker-b2fa5",
+                storageBucket: "glow-up-tracker-b2fa5.firebasestorage.app",
+                messagingSenderId: "113633507102",
+                appId: "1:113633507102:web:99d37d9bb64d69212a3b0f"
+            };
+
+            const firebaseConfig = defaultFirebaseConfig;
+            
+            window.firebaseApp = initializeApp(firebaseConfig);
+            window.firebaseAuth = getAuth(window.firebaseApp);
+            window.firebaseDb = getFirestore(window.firebaseApp);
+
+            onAuthStateChanged(window.firebaseAuth, async (user) => {
+                window.cloudReady = false;
+                // Wait until local data has been loaded
+                if (document.readyState !== 'complete') await new Promise(r => window.addEventListener('load', r, { once: true }));
+                if (user) {
+                    if (typeof appData !== 'undefined') {
+                        appData.userAccount = {
+                            uid: user.uid,
+                            email: user.email || 'user@firebase.auth',
+                            name: user.displayName || user.email?.split('@')[0] || 'User',
+                            provider: 'Google/Apple/Email'
+                        };
+                        try {
+                            const appId = typeof __app_id !== 'undefined' ? __app_id : 'default-app-id';
+                            const userRef = doc(window.firebaseDb, 'artifacts', appId, 'users', user.uid, 'profile', 'data');
+                            const snap = await getDoc(userRef);
+                            if (snap.exists() && snap.data().appData) {
+                                Object.assign(appData, snap.data().appData);
+                                if (appData.habitsConfig) { HABITS_CONFIG = appData.habitsConfig; }
+                                delete appData.registeredAccounts;
+                                renderHabits();
+                                renderGymWorkoutTab();
+                            }
+                            window.cloudReady = true;
+                        } catch(e) {
+                            console.debug("Firestore sync fetch note:", e);
+                        }
+                        if (typeof saveState === 'function') saveState();
+                    }
+                } else {
+                    appData.userAccount = null;
+                    updateAuthUI();
+                }
+            });
+        } catch(err) {
+            console.debug("Firebase init note:", err);
+        }
+    </script>
+</head>
+<body class="bg-[#0b0f17] text-gray-100 font-sans min-h-screen selection:bg-emerald-500 selection:text-gray-950">
+
+    <!-- Habit Delete Confirmation Modal -->
+    <div id="habitDeleteModal" class="fixed inset-0 bg-black/80 backdrop-blur-sm z-[90] flex items-center justify-center p-4 hidden">
+        <div class="bg-gray-900 border border-gray-800 rounded-2xl p-6 w-full max-w-sm shadow-2xl text-center">
+            <div class="w-12 h-12 mx-auto rounded-xl bg-rose-500/10 text-rose-400 border border-rose-500/20 flex items-center justify-center mb-3">
+                <i class="fa-solid fa-trash"></i>
+            </div>
+            <h3 class="text-white font-bold text-base mb-1">Delete this habit?</h3>
+            <p class="text-gray-400 text-xs mb-5">Are you sure you want to delete this habit?</p>
+            <div class="grid grid-cols-2 gap-3">
+                <button type="button" onclick="closeHabitDeleteModal()" class="py-2.5 rounded-xl bg-gray-800 hover:bg-gray-700 text-white text-xs font-bold transition">No</button>
+                <button type="button" onclick="confirmDeleteHabit()" class="py-2.5 rounded-xl bg-rose-500 hover:bg-rose-600 text-white text-xs font-bold transition">Yes, delete</button>
+            </div>
+        </div>
+    </div>
+
+    <!-- Main Navigation Bar -->
+    <header class="border-b border-gray-800 bg-[#131b2e]/60 backdrop-blur-md sticky top-0 z-50">
+        <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 h-16 flex items-center justify-between">
+            <div class="flex items-center space-x-3">
+                <div class="w-10 h-10 rounded-xl bg-emerald-500/10 border border-emerald-500/30 flex items-center justify-center text-emerald-400 font-extrabold text-lg shadow-lg shadow-emerald-500/10">
+                    ✨
+                </div>
+                <div>
+                    <h1 class="text-sm font-extrabold text-white tracking-wide">30-Day Glow-Up & Fitness</h1>
+                    <p class="text-[11px] text-gray-400">Lifetime Habit & Workout Tracker</p>
+                </div>
+            </div>
+
+            <div class="flex items-center space-x-3">
+                <button type="button" onclick="shareProgress()" class="hidden sm:flex items-center space-x-2 px-3.5 py-2 rounded-xl bg-emerald-500/10 hover:bg-emerald-500/20 border border-emerald-500/30 text-emerald-400 text-xs font-bold transition">
+                    <i class="fa-solid fa-share-nodes"></i>
+                    <span>Share Status</span>
+                </button>
+                
+                <!-- Account / Auth Trigger -->
+                <div id="authAccountInfo" class="hidden items-center space-x-2 bg-gray-900 border border-gray-800 px-3 py-1.5 rounded-xl">
+                    <div id="userAvatarBadge" class="w-7 h-7 rounded-lg bg-emerald-500 text-gray-950 font-bold text-xs flex items-center justify-center">U</div>
+                    <span id="userNameDisplay" class="text-xs font-semibold text-gray-200 max-w-[100px] truncate">User</span>
+                    <button type="button" onclick="signOutAccount()" class="text-gray-400 hover:text-rose-400 text-xs ml-1" title="Sign Out"><i class="fa-solid fa-right-from-bracket"></i></button>
+                </div>
+                <button type="button" id="openAuthModalBtn" onclick="openAuthModal()" class="px-3.5 py-2 rounded-xl bg-emerald-500 hover:bg-emerald-400 text-gray-950 text-xs font-bold transition shadow-md shadow-emerald-900/30">
+                    <i class="fa-solid fa-cloud-arrow-up mr-1.5"></i> Sync Cloud
+                </button>
+            </div>
+        </div>
+    </header>
+
+    <!-- Main Application Container -->
+    <main class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-6 space-y-6">
+
+        <!-- Top Overview Stats Bar -->
+        <section class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
+            <div class="bg-[#131b2e] border border-gray-800 rounded-2xl p-4 flex items-center justify-between shadow-xl">
+                <div>
+                    <span class="text-[11px] font-semibold text-gray-400 uppercase tracking-wider">Active Streak</span>
+                    <h2 class="text-2xl font-black text-white mt-0.5"><span id="streakCount">0</span> <span class="text-xs font-bold text-emerald-400">Days 🔥</span></h2>
+                </div>
+                <div class="w-11 h-11 rounded-xl bg-emerald-500/10 border border-emerald-500/20 flex items-center justify-center text-emerald-400 text-lg">
+                    <i class="fa-solid fa-fire"></i>
+                </div>
+            </div>
+
+            <div class="bg-[#131b2e] border border-gray-800 rounded-2xl p-4 flex items-center justify-between shadow-xl">
+                <div>
+                    <span class="text-[11px] font-semibold text-gray-400 uppercase tracking-wider">Today's Score</span>
+                    <h2 class="text-2xl font-black text-white mt-0.5" id="todayScore">0%</h2>
+                </div>
+                <div class="w-16 bg-gray-900 rounded-full h-2.5 overflow-hidden border border-gray-800">
+                    <div id="todayProgressBar" class="bg-emerald-500 h-full rounded-full transition-all duration-500" style="width: 0%"></div>
+                </div>
+            </div>
+
+            <div class="bg-[#131b2e] border border-gray-800 rounded-2xl p-4 flex items-center justify-between shadow-xl">
+                <div>
+                    <span class="text-[11px] font-semibold text-gray-400 uppercase tracking-wider">Gym Journey</span>
+                    <h2 class="text-xs font-bold text-teal-400 mt-1" id="gymMilestoneText">Day 1 of Protocol</h2>
+                </div>
+                <div class="w-11 h-11 rounded-xl bg-teal-500/10 border border-teal-500/20 flex items-center justify-center text-teal-400 text-lg">
+                    <i class="fa-solid fa-dumbbell"></i>
+                </div>
+            </div>
+
+            <div class="bg-[#131b2e] border border-gray-800 rounded-2xl p-4 flex items-center justify-between shadow-xl">
+                <div>
+                    <span class="text-[11px] font-semibold text-gray-400 uppercase tracking-wider">Cloud Status</span>
+                    <h2 class="text-xs font-bold text-gray-300 mt-1" id="cloudStatusText">Local Safe & Secure</h2>
+                </div>
+                <div class="w-11 h-11 rounded-xl bg-blue-500/10 border border-blue-500/20 flex items-center justify-center text-blue-400 text-lg">
+                    <i class="fa-solid fa-shield-halved"></i>
+                </div>
+            </div>
+        </section>
+
+        <!-- Navigation Tabs Bar -->
+        <div class="flex items-center space-x-2 border-b border-gray-800 pb-3 overflow-x-auto">
+            <button type="button" id="tab-habits" onclick="switchTab('habits')" class="tab-btn px-4 py-2.5 rounded-xl border text-xs font-bold transition flex items-center space-x-2 border-emerald-500 text-emerald-400 bg-emerald-500/10">
+                <i class="fa-solid fa-list-check"></i>
+                <span>Daily Habits & Prayers</span>
+            </button>
+            <button type="button" id="tab-gym" onclick="switchTab('gym')" class="tab-btn px-4 py-2.5 rounded-xl border text-xs font-bold transition flex items-center space-x-2 border-transparent text-gray-400 hover:text-white">
+                <i class="fa-solid fa-dumbbell"></i>
+                <span>Gym Workout Split</span>
+            </button>
+            <button type="button" id="tab-calendar" onclick="switchTab('calendar')" class="tab-btn px-4 py-2.5 rounded-xl border text-xs font-bold transition flex items-center space-x-2 border-transparent text-gray-400 hover:text-white">
+                <i class="fa-solid fa-calendar-days"></i>
+                <span>Yearly Heatmap & Matrix</span>
+            </button>
+        </div>
+
+        <!-- ================= TAB 1: DAILY HABITS & PRAYERS ================= -->
+        <div id="tab-content-habits" class="tab-content space-y-6">
+            
+            <!-- Date Navigator Bar -->
+            <div class="bg-[#131b2e] border border-gray-800 rounded-2xl p-4 flex flex-col sm:flex-row items-center justify-between gap-4 shadow-xl">
+                <div class="flex items-center space-x-3">
+                    <button type="button" onclick="changeDay(-1)" class="w-9 h-9 rounded-xl bg-gray-900 border border-gray-700 hover:border-emerald-500 text-gray-300 flex items-center justify-center transition" title="Previous Day">
+                        <i class="fa-solid fa-chevron-left text-xs"></i>
+                    </button>
+                    <div>
+                        <span class="text-[10px] font-semibold text-emerald-400 uppercase tracking-wider" id="liveDateText">Today</span>
+                        <h3 class="text-base font-extrabold text-white" id="currentDayTitle">Loading...</h3>
+                    </div>
+                    <button type="button" onclick="changeDay(1)" class="w-9 h-9 rounded-xl bg-gray-900 border border-gray-700 hover:border-emerald-500 text-gray-300 flex items-center justify-center transition" title="Next Day">
+                        <i class="fa-solid fa-chevron-right text-xs"></i>
+                    </button>
+                </div>
+
+                <div class="flex items-center space-x-3 w-full sm:w-auto justify-end">
+                    <input type="date" id="datePickerInput" onchange="selectDateFromPicker(this.value)" class="bg-gray-950 border border-gray-700 text-white text-xs px-3 py-2 rounded-xl focus:outline-none focus:border-emerald-500">
+                    <button type="button" onclick="jumpToToday()" class="px-3.5 py-2 rounded-xl bg-gray-800 hover:bg-gray-700 text-gray-200 text-xs font-bold transition">Today</button>
+                    <button type="button" onclick="resetCurrentDay()" class="px-3 py-2 rounded-xl bg-rose-500/10 hover:bg-rose-500/20 text-rose-400 border border-rose-500/30 text-xs font-bold transition" title="Reset Day"><i class="fa-solid fa-rotate-left"></i></button>
+                </div>
+            </div>
+
+            <!-- Recent Days Quick Strip -->
+            <div class="grid grid-cols-7 sm:grid-cols-14 gap-2" id="calendarGrid">
+                <!-- Injected via JS -->
+            </div>
+
+            <!-- Habit Categories Grid -->
+            <div class="grid grid-cols-1 lg:grid-cols-2 gap-6">
+                
+                <!-- 1. Daily Prayers Checklist -->
+                <div class="bg-[#131b2e] border border-gray-800 rounded-2xl p-5 space-y-4 shadow-xl">
+                    <div class="flex items-center justify-between pb-3 border-b border-gray-800">
+                        <div class="flex items-center space-x-3">
+                            <div class="w-8 h-8 rounded-lg bg-emerald-500/10 text-emerald-400 flex items-center justify-center border border-emerald-500/20">
+                                <i class="fa-solid fa-mosque text-xs"></i>
+                            </div>
+                            <div>
+                                <h3 class="text-sm font-bold text-white">Daily Prayers Checklist</h3>
+                                <p class="text-[11px] text-gray-400">On-time Salah Commitment</p>
+                            </div>
+                        </div>
+                        <span class="text-xs font-semibold px-2.5 py-1 rounded-full bg-emerald-500/10 text-emerald-400 border border-emerald-500/20">5 Prayers</span>
+                    </div>
+                    <div class="space-y-2.5" id="prayersHabitsList">
+                        <!-- Injected via JS -->
+                    </div>
+                </div>
+
+                <!-- 2. Gym Workout Habit Confirmation -->
+                <div class="bg-[#131b2e] border border-gray-800 rounded-2xl p-5 space-y-4 shadow-xl">
+                    <div class="flex items-center justify-between pb-3 border-b border-gray-800">
+                        <div class="flex items-center space-x-3">
+                            <div class="w-8 h-8 rounded-lg bg-teal-500/10 text-teal-400 flex items-center justify-center border border-teal-500/20">
+                                <i class="fa-solid fa-dumbbell text-xs"></i>
+                            </div>
+                            <div>
+                                <h3 class="text-sm font-bold text-white">Gym Session Habit</h3>
+                                <p class="text-[11px] text-gray-400">Daily Progressive Overload Log</p>
+                            </div>
+                        </div>
+                        <span class="text-xs font-semibold px-2.5 py-1 rounded-full bg-teal-500/10 text-teal-400 border border-teal-500/20">Daily Workout</span>
+                    </div>
+                    <div class="space-y-3" id="gymHabitCardList">
+                        <!-- Injected via JS -->
+                    </div>
+
+                    <!-- Water Intake Tracker -->
+                    <div class="pt-3 border-t border-gray-800 space-y-3">
+                        <div class="flex items-center justify-between">
+                            <div class="flex items-center space-x-2">
+                                <i class="fa-solid fa-glass-water text-blue-400"></i>
+                                <span class="text-xs font-bold text-white">Hydration Tracker (<span id="todayWaterLitres">0</span>L / 4.0L)</span>
+                            </div>
+                            <span id="waterGoalBadge" class="text-xs font-semibold px-2.5 py-1 rounded-full bg-gray-800 text-gray-400 border border-gray-700">Incomplete</span>
+                        </div>
+                        <div class="grid grid-cols-4 sm:grid-cols-8 gap-2" id="waterCupsContainer">
+                            <!-- 8 Cups of 500ml -->
+                        </div>
+                    </div>
+                </div>
+
+                <!-- 3. Skincare, Hair & Sleep Protocol -->
+                <div class="bg-[#131b2e] border border-gray-800 rounded-2xl p-5 space-y-4 shadow-xl">
+                    <div class="flex items-center justify-between pb-3 border-b border-gray-800">
+                        <div class="flex items-center space-x-3">
+                            <div class="w-8 h-8 rounded-lg bg-emerald-500/10 text-emerald-400 flex items-center justify-center border border-emerald-500/20">
+                                <i class="fa-solid fa-wand-magic-sparkles text-xs"></i>
+                            </div>
+                            <div>
+                                <h3 class="text-sm font-bold text-white">Skincare, Hair & Sleep Protocol</h3>
+                                <p class="text-[11px] text-gray-400">Clear skin, curls & recovery</p>
+                            </div>
+                        </div>
+                        <span class="text-xs font-semibold px-2.5 py-1 rounded-full bg-emerald-500/10 text-emerald-400 border border-emerald-500/20">Glow-Up</span>
+                    </div>
+                    <div class="space-y-2.5" id="skincareHabitsList">
+                        <!-- Injected via JS -->
+                    </div>
+                </div>
+
+                <!-- 4. Mindfulness, Posture & Reading Protocol -->
+                <div class="bg-[#131b2e] border border-gray-800 rounded-2xl p-5 space-y-4 shadow-xl">
+                    <div class="flex items-center justify-between pb-3 border-b border-gray-800">
+                        <div class="flex items-center space-x-3">
+                            <div class="w-8 h-8 rounded-lg bg-emerald-500/10 text-emerald-400 flex items-center justify-center border border-emerald-500/20">
+                                <i class="fa-solid fa-brain text-xs"></i>
+                            </div>
+                            <div>
+                                <h3 class="text-sm font-bold text-white">Mindfulness, Posture & Growth</h3>
+                                <p class="text-[11px] text-gray-400">Mental and physical alignment</p>
+                            </div>
+                        </div>
+                        <span class="text-xs font-semibold px-2.5 py-1 rounded-full bg-emerald-500/10 text-emerald-400 border border-emerald-500/20">Discipline</span>
+                    </div>
+                    <div class="space-y-2.5" id="postureHabitsList">
+                        <!-- Injected via JS -->
+                    </div>
+                </div>
+
+            </div>
+
+            <!-- 5. Negative Habits to Avoid -->
+            <div class="bg-[#131b2e] border border-gray-800 rounded-2xl p-5 space-y-4 shadow-xl">
+                <div class="flex items-center justify-between pb-3 border-b border-gray-800">
+                    <div class="flex items-center space-x-3">
+                        <div class="w-8 h-8 rounded-lg bg-rose-500/10 text-rose-400 flex items-center justify-center border border-rose-500/20">
+                            <i class="fa-solid fa-shield-virus text-xs"></i>
+                        </div>
+                        <div>
+                            <h3 class="text-sm font-bold text-white">Negative Habits to Avoid</h3>
+                            <p class="text-[11px] text-gray-400">Zero tolerance rules for maximum growth</p>
+                        </div>
+                    </div>
+                    <span class="text-xs font-semibold px-2.5 py-1 rounded-full bg-rose-500/10 text-rose-400 border border-rose-500/20">Avoid</span>
+                </div>
+                <div class="grid grid-cols-1 sm:grid-cols-2 gap-3" id="badHabitsList">
+                    <!-- Injected via JS -->
+                </div>
+            </div>
+
+        </div>
+
+        <!-- ================= TAB 2: GYM WORKOUT SPLIT ================= -->
+        <div id="tab-content-gym" class="tab-content space-y-6 hidden">
+            
+            <div class="bg-[#131b2e] border border-gray-800 rounded-2xl p-5 space-y-4 shadow-xl">
+                <div class="flex flex-col sm:flex-row items-center justify-between pb-4 border-b border-gray-800 gap-4">
+                    <div class="flex items-center space-x-3">
+                        <div class="w-10 h-10 rounded-xl bg-teal-500/10 text-teal-400 flex items-center justify-center border border-teal-500/20">
+                            <i class="fa-solid fa-dumbbell text-base"></i>
+                        </div>
+                        <div>
+                            <h3 class="text-base font-extrabold text-white">Customizable Workout Split</h3>
+                            <p class="text-xs text-gray-400" id="gymJourneyCounterBadge">Day 1 of Protocol</p>
+                        </div>
+                    </div>
+                    <div class="flex items-center space-x-2">
+                        <button type="button" onclick="openCustomSplitModal()" class="px-3.5 py-2 rounded-xl bg-teal-500 hover:bg-teal-400 text-gray-950 text-xs font-bold transition shadow-md">
+                            <i class="fa-solid fa-pen-to-square mr-1.5"></i> Edit Split & Exercises
+                        </button>
+                        <button type="button" onclick="addNewWorkoutDayPrompt()" class="px-3.5 py-2 rounded-xl bg-gray-800 hover:bg-gray-700 text-white text-xs font-bold transition">
+                            <i class="fa-solid fa-plus mr-1"></i> Add Split Day
+                        </button>
+                    </div>
+                </div>
+
+                <!-- Workout Split Selector Tabs -->
+                <div class="flex items-center space-x-2 overflow-x-auto pb-2" id="workoutSplitSelector">
+                    <!-- Injected via JS -->
+                </div>
+
+                <!-- Selected Workout Details -->
+                <div class="bg-[#0b0f17] border border-gray-800 rounded-xl p-5 space-y-4">
+                    <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+                        <div>
+                            <h4 class="text-sm font-bold text-white" id="currentWorkoutTitle">Push Day</h4>
+                            <p class="text-xs text-gray-400" id="currentWorkoutSubtitle">Focus on controlled eccentric</p>
+                        </div>
+                        <span id="workoutCompletionStatus" class="text-xs font-bold px-3 py-1 rounded-full bg-teal-500/10 text-teal-400 border border-teal-500/20 self-start sm:self-auto">0/4 Completed</span>
+                    </div>
+
+                    <!-- Exercises List Container -->
+                    <div class="space-y-3" id="exerciseListContainer">
+                        <!-- Injected via JS -->
+                    </div>
+                </div>
+
+                <!-- Body Weight & PR Tracker for Today -->
+                <div class="grid grid-cols-1 sm:grid-cols-2 gap-4 pt-2">
+                    <div class="bg-[#0b0f17] border border-gray-800 rounded-xl p-4 space-y-2">
+                        <label class="text-xs font-bold text-gray-300 flex items-center space-x-1.5">
+                            <i class="fa-solid fa-scale-balanced text-teal-400"></i>
+                            <span>Today's Body Weight</span>
+                        </label>
+                        <input type="text" id="bodyWeightInput" onchange="saveBodyWeight(this.value)" placeholder="e.g. 74.5 kg" class="w-full bg-gray-950 border border-gray-700 text-white text-xs px-3 py-2 rounded-lg focus:outline-none focus:border-teal-500">
+                    </div>
+                    <div class="bg-[#0b0f17] border border-gray-800 rounded-xl p-4 space-y-2">
+                        <label class="text-xs font-bold text-gray-300 flex items-center space-x-1.5">
+                            <i class="fa-solid fa-trophy text-amber-400"></i>
+                            <span>Today's Main PR / Achievement</span>
+                        </label>
+                        <input type="text" id="mainPrInput" onchange="saveMainPr(this.value)" placeholder="e.g. Bench press 80kg x 8" class="w-full bg-gray-950 border border-gray-700 text-white text-xs px-3 py-2 rounded-lg focus:outline-none focus:border-teal-500">
+                    </div>
+                </div>
+            </div>
+
+        </div>
+
+        <!-- ================= TAB 3: YEARLY HEATMAP & MATRIX ================= -->
+        <div id="tab-content-calendar" class="tab-content space-y-6 hidden">
+            
+            <div class="bg-[#131b2e] border border-gray-800 rounded-2xl p-6 space-y-6 shadow-xl">
+                <div class="flex flex-col sm:flex-row sm:items-center justify-between pb-4 border-b border-gray-800 gap-4">
+                    <div>
+                        <h3 class="text-base font-extrabold text-white" id="yearlyBoxTitle">2026 Yearly Days Finished Heatmap</h3>
+                        <p class="text-xs text-gray-400" id="yearlyCompletedCount">0 Days Completed in 2026</p>
+                    </div>
+                    <div class="flex items-center space-x-2">
+                        <button type="button" onclick="changeYearFilter('2025')" class="px-3 py-1.5 rounded-lg bg-gray-900 border border-gray-700 text-xs font-bold text-gray-300 hover:text-white">2025</button>
+                        <button type="button" onclick="changeYearFilter('2026')" class="px-3 py-1.5 rounded-lg bg-emerald-500 text-gray-950 text-xs font-bold">2026</button>
+                        <button type="button" onclick="changeYearFilter('2027')" class="px-3 py-1.5 rounded-lg bg-gray-900 border border-gray-700 text-xs font-bold text-gray-300 hover:text-white">2027</button>
+                    </div>
+                </div>
+
+                <!-- Habit Matrix Card -->
+                <div class="bg-[#0b0f17] border border-gray-800 rounded-xl p-4 sm:p-5 mb-6">
+                    <div class="flex flex-col sm:flex-row sm:items-center justify-between mb-3 gap-2">
+                        <div>
+                            <h3 class="text-xs font-bold uppercase tracking-wider text-emerald-400 flex items-center space-x-2">
+                                <i class="fa-solid fa-table-cells"></i>
+                                <span>Habit Matrix</span>
+                            </h3>
+                            <p class="text-[11px] text-gray-400">Green = done, red = missed. Tap any past or today box to tick or untick it.</p>
+                        </div>
+                        <div class="flex items-center space-x-2">
+                            <button type="button" onclick="changeMatrixMonth(-1)" class="w-8 h-8 rounded-lg bg-gray-900 hover:bg-gray-800 border border-gray-700 text-white text-xs transition"><i class="fa-solid fa-chevron-left"></i></button>
+                            <span id="habitMatrixLabel" class="text-xs font-bold text-white bg-gray-800 px-3 py-1.5 rounded-lg border border-gray-700 min-w-[130px] text-center"></span>
+                            <button type="button" onclick="changeMatrixMonth(1)" class="w-8 h-8 rounded-lg bg-gray-900 hover:bg-gray-800 border border-gray-700 text-white text-xs transition"><i class="fa-solid fa-chevron-right"></i></button>
+                        </div>
+                    </div>
+                    <div class="overflow-x-auto max-h-96 custom-scrollbar pb-2" id="habitMatrixWrap">
+                        <!-- Injected via JS -->
+                    </div>
+                </div>
+
+                <div id="yearlyLegend" class="flex flex-wrap items-center gap-3 text-[11px] mb-3"></div>
+
+                <!-- Yearly Heatmap Grid Container -->
+                <div class="max-h-64 overflow-y-auto custom-scrollbar p-1 space-y-4" id="yearlyHeatmapGrid">
+                    <!-- Injected via JS -->
+                </div>
+
+                <div class="flex items-center justify-between pt-4 border-t border-gray-800 text-xs text-gray-400">
+                    <span>💡 Click any square on the heatmap to jump instantly to that day's checklist.</span>
+                    <button type="button" onclick="confirmResetAll()" class="text-rose-400 hover:text-rose-300 font-bold">Reset All Lifetime Data</button>
+                </div>
+            </div>
+
+        </div>
+
+    </main>
+
+    <!-- Footer -->
+    <footer class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-8 text-center text-xs text-gray-500 space-y-2">
+        <p>30-Day Glow-Up & Fitness Tracker • Built for Lifetime Discipline & Self-Mastery.</p>
+        <button type="button" onclick="copyPageLink()" class="text-emerald-400 hover:underline font-semibold" id="copyBtnText">Copy Link</button>
+    </footer>
+
+    <!-- AUTH MODAL POPUP -->
+    <div id="authModal" class="fixed inset-0 bg-black/80 backdrop-blur-sm z-[100] flex items-center justify-center p-4 hidden">
+        <div class="bg-[#131b2e] border border-gray-800 rounded-2xl max-w-md w-full p-6 shadow-2xl space-y-5">
+            <div class="flex items-center justify-between pb-3 border-b border-gray-800">
+                <div class="flex items-center space-x-3">
+                    <div class="w-9 h-9 rounded-xl bg-emerald-500/10 text-emerald-400 flex items-center justify-center border border-emerald-500/20">
+                        <i class="fa-solid fa-cloud-arrow-up text-base"></i>
+                    </div>
+                    <div>
+                        <h3 class="text-sm font-bold text-white" id="authModalTitle">Sign In & Sync Cloud Account</h3>
+                        <p class="text-[11px] text-gray-400">Secure cloud backup across all your devices</p>
+                    </div>
+                </div>
+                <button type="button" onclick="closeAuthModal()" class="text-gray-400 hover:text-white">
+                    <i class="fa-solid fa-xmark text-lg"></i>
+                </button>
+            </div>
+
+            <!-- Mode Tabs -->
+            <div class="grid grid-cols-2 gap-2 bg-gray-950 p-1 rounded-xl border border-gray-800">
+                <button type="button" id="authTabSignin" onclick="switchAuthMode('signin')" class="py-2 text-xs font-bold rounded-lg bg-emerald-500 text-gray-950 transition">Sign In</button>
+                <button type="button" id="authTabSignup" onclick="switchAuthMode('signup')" class="py-2 text-xs font-bold rounded-lg text-gray-400 hover:text-white transition">Create Account</button>
+            </div>
+
+            <!-- Google Sign In Button -->
+            <button type="button" onclick="realGoogleSignIn()" class="w-full py-3 rounded-xl bg-white hover:bg-gray-100 text-gray-900 text-xs font-bold flex items-center justify-center space-x-2 transition shadow-md">
+                <i class="fa-brands fa-google text-sm text-red-500"></i>
+                <span>Continue with Google</span>
+            </button>
+
+            <div class="flex items-center my-3">
+                <div class="flex-grow border-t border-gray-800"></div>
+                <span class="px-3 text-[10px] text-gray-500 uppercase font-semibold">Or with email</span>
+                <div class="flex-grow border-t border-gray-800"></div>
+            </div>
+
+            <!-- Email & Password Form -->
+            <div class="space-y-3">
+                <div>
+                    <label class="text-[11px] text-gray-300 font-semibold block mb-1">Email Address</label>
+                    <input type="email" id="authEmailInput" placeholder="name@example.com" class="w-full bg-gray-950 border border-gray-700 text-white text-xs px-3.5 py-2.5 rounded-lg focus:outline-none focus:border-emerald-500">
+                </div>
+                <div>
+                    <label class="text-[11px] text-gray-300 font-semibold block mb-1">Password</label>
+                    <input type="password" id="authPasswordInput" placeholder="••••••••" class="w-full bg-gray-950 border border-gray-700 text-white text-xs px-3.5 py-2.5 rounded-lg focus:outline-none focus:border-emerald-500">
+                </div>
+
+                <button type="button" id="authActionSubmitBtn" onclick="submitEmailAuth()" class="w-full py-3 rounded-xl bg-emerald-500 hover:bg-emerald-400 text-gray-950 text-xs font-bold transition shadow-md shadow-emerald-900/30">
+                    Sign In to Account
+                </button>
+            </div>
+        </div>
+    </div>
+
+    <!-- CUSTOM SPLIT MODAL -->
+    <div id="customSplitModal" class="fixed inset-0 bg-black/80 backdrop-blur-sm z-[90] flex items-center justify-center p-4 hidden">
+        <div class="bg-[#131b2e] border border-gray-800 rounded-2xl max-w-2xl w-full p-6 shadow-2xl space-y-4 max-h-[90vh] overflow-y-auto">
+            <div class="flex items-center justify-between pb-3 border-b border-gray-800">
+                <div class="flex items-center space-x-3">
+                    <div class="w-9 h-9 rounded-xl bg-teal-500/10 text-teal-400 flex items-center justify-center border border-teal-500/20">
+                        <i class="fa-solid fa-dumbbell text-base"></i>
+                    </div>
+                    <div>
+                        <h3 class="text-sm font-bold text-white">Customize Workout Split & Exercises</h3>
+                        <p class="text-[11px] text-gray-400">Tailor your push, pull, leg or custom routines</p>
+                    </div>
+                </div>
+                <button type="button" onclick="closeCustomSplitModal()" class="text-gray-400 hover:text-white">
+                    <i class="fa-solid fa-xmark text-lg"></i>
+                </button>
+            </div>
+
+            <div class="space-y-4" id="modalSplitEditorContainer">
+                <!-- Injected via JS -->
+            </div>
+
+            <div class="flex items-center justify-end space-x-3 pt-3 border-t border-gray-800">
+                <button type="button" onclick="closeCustomSplitModal()" class="px-4 py-2 rounded-lg bg-gray-800 text-gray-300 hover:bg-gray-700 text-xs font-semibold transition">
+                    Cancel
+                </button>
+                <button type="button" onclick="saveCustomSplit()" class="px-4 py-2 rounded-lg bg-teal-500 text-gray-950 hover:bg-teal-400 text-xs font-bold transition shadow-md">
+                    Save Changes
+                </button>
+            </div>
+        </div>
+    </div>
+
+    <!-- NEW WORKOUT SPLIT PROMPT MODAL -->
+    <div id="newSplitPromptModal" class="fixed inset-0 bg-black/80 backdrop-blur-sm z-[95] flex items-center justify-center p-4 hidden">
+        <div class="bg-[#131b2e] border border-gray-800 rounded-2xl max-w-md w-full p-6 shadow-2xl space-y-4">
+            <div class="flex items-center justify-between pb-3 border-b border-gray-800">
+                <h3 class="text-sm font-bold text-white">Add New Workout Split Day</h3>
+                <button type="button" onclick="closeNewSplitPrompt()" class="text-gray-400 hover:text-white"><i class="fa-solid fa-xmark text-lg"></i></button>
+            </div>
+            <div class="space-y-3">
+                <div>
+                    <label class="text-[11px] text-gray-300 font-semibold block mb-1">Split Title (e.g. Core & Cardio)</label>
+                    <input type="text" id="promptSplitTitle" class="w-full bg-gray-950 border border-gray-700 text-white text-xs px-3 py-2 rounded-lg focus:outline-none focus:border-teal-500">
+                </div>
+                <div>
+                    <label class="text-[11px] text-gray-300 font-semibold block mb-1">Subtitle / Focus</label>
+                    <input type="text" id="promptSplitSubtitle" class="w-full bg-gray-950 border border-gray-700 text-white text-xs px-3 py-2 rounded-lg focus:outline-none focus:border-teal-500">
+                </div>
+                <div>
+                    <label class="text-[11px] text-gray-300 font-semibold block mb-1">First Exercise Name</label>
+                    <input type="text" id="promptSplitExercise" class="w-full bg-gray-950 border border-gray-700 text-white text-xs px-3 py-2 rounded-lg focus:outline-none focus:border-teal-500">
+                </div>
+                <div class="flex justify-end space-x-2 pt-2">
+                    <button type="button" onclick="closeNewSplitPrompt()" class="px-4 py-2 rounded-lg bg-gray-800 text-gray-300 text-xs font-semibold">Cancel</button>
+                    <button type="button" onclick="confirmAddNewSplit()" class="px-4 py-2 rounded-lg bg-teal-500 text-gray-950 text-xs font-bold">Add Split</button>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- Script Application Logic -->
+    <script>
+        let matrixYear = new Date().getFullYear();
+        let matrixMonth = new Date().getMonth();
+
+        // Optimized state-saving cache to eliminate any UI lag or jank
+        let saveTimeout = null;
+        function saveStateThrottled() {
+            if (saveTimeout) clearTimeout(saveTimeout);
+            saveTimeout = setTimeout(() => {
+                try {
+                    localStorage.setItem('lifetime_glowup_tracker_v3', JSON.stringify(appData));
+                    if (window.firebaseAuth && window.firebaseAuth.currentUser && window.firebaseDb && window.cloudReady) {
+                        const user = window.firebaseAuth.currentUser;
+                        const appId = typeof __app_id !== 'undefined' ? __app_id : 'default-app-id';
+                        const userRef = doc(window.firebaseDb, 'artifacts', appId, 'users', user.uid, 'profile', 'data');
+                        setDoc(userRef, { appData: appData, updatedAt: new Date().toISOString() }).catch(err => {
+                            console.debug("Firestore sync debug:", err);
+                        });
+                    }
+                } catch (e) {
+                    console.error("Error saving localStorage:", e);
+                }
+            }, 50);
+        }
+
+        function getTrackingStart() {
+            let start = appData.gymStartDate || getTodayDateString();
+            Object.keys(appData.days).forEach(k => {
+                const d = appData.days[k];
+                const any = d && (d.gymHabit || Object.values(d.habits || {}).some(v => v));
+                if (any && k < start) start = k;
+            });
+            return start;
+        }
+
+        function getDayScore(dStr) {
+            const d = appData.days[dStr];
+            if (!d) return 0;
+            // Use the same scoring logic as the dashboard to keep heatmap/matrix totals consistent.
+            return calculateDayScore(d);
+        }
+
+        function scrollHeatmapToToday() {
+            const c = document.getElementById('yearlyHeatmapGrid');
+            const el = document.getElementById('heat-today');
+            if (!c || !el) return;
+            c.scrollTop += el.getBoundingClientRect().top - c.getBoundingClientRect().top - 30;
+        }
+
+        function changeMatrixMonth(offset) {
+            matrixMonth += offset;
+            if (matrixMonth < 0) { matrixMonth = 11; matrixYear--; }
+            if (matrixMonth > 11) { matrixMonth = 0; matrixYear++; }
+            if (matrixYear < 2026) { matrixYear = 2026; matrixMonth = 0; }
+            if (matrixYear > 2040) { matrixYear = 2040; matrixMonth = 11; }
+            renderHabitMatrix();
+        }
+
+        function toggleMatrixCell(dStr, habitId) {
+            const d = getDayData(dStr);
+            if (!d.habits) d.habits = {};
+            d.habits[habitId] = !d.habits[habitId];
+            
+            // Instantly update DOM for zero lag
+            const btn = document.getElementById(`matrix_cell_${dStr}_${habitId}`);
+            const dayFinishedEl = document.getElementById(`matrix_day_finished_${dStr}`);
+            
+            if (btn) {
+                const isToday = dStr === getTodayDateString();
+                const done = d.habits[habitId];
+                let cls = 'w-6 h-6 rounded flex items-center justify-center font-bold ';
+                if (done) cls += 'bg-emerald-500 text-gray-950';
+                else cls += 'bg-gray-800/70 text-gray-600';
+                if (isToday) cls += ' ring-2 ring-amber-400';
+                btn.className = cls + ' hover:scale-110 transition';
+                btn.innerText = done ? '✓' : '';
+            }
+
+            if (dayFinishedEl) {
+                const finished = getDayScore(dStr) >= 70;
+                const isToday = dStr === getTodayDateString();
+                let cls = 'w-6 h-6 rounded flex items-center justify-center font-bold ';
+                if (finished) cls += 'bg-emerald-500 text-gray-950';
+                else cls += 'bg-gray-800/70 text-gray-600';
+                if (isToday) cls += ' ring-2 ring-amber-400';
+                dayFinishedEl.className = cls;
+                dayFinishedEl.innerText = finished ? '✓' : '';
+            }
+
+            saveStateThrottled();
+            updateGlobalMetrics();
+        }
+
+        function renderHabitMatrix() {
+            const wrap = document.getElementById('habitMatrixWrap');
+            if (!wrap) return;
+            const monthNames = ['January','February','March','April','May','June','July','August','September','October','November','December'];
+            const label = document.getElementById('habitMatrixLabel');
+            if (label) label.innerText = monthNames[matrixMonth] + ' ' + matrixYear;
+
+            const daysInMonth = new Date(matrixYear, matrixMonth + 1, 0).getDate();
+            const todayStr = getTodayDateString();
+            const trackingStart = getTrackingStart();
+            const pad = n => String(n).padStart(2, '0');
+            const weekdayLetters = ['S','M','T','W','T','F','S'];
+            const dateKeys = [];
+            for (let d = 1; d <= daysInMonth; d++) dateKeys.push(matrixYear + '-' + pad(matrixMonth + 1) + '-' + pad(d));
+
+            const groups = [
+                { key: 'prayers', title: 'Five Daily Prayers', bad: false },
+                { key: 'skincare', title: 'Skincare & Sleep', bad: false },
+                { key: 'posture', title: 'Mind & Posture', bad: false },
+                { key: 'badHabits', title: 'Bad Habits Avoided', bad: true }
+            ];
+
+            let html = '<table class="border-separate text-[10px]" style="border-spacing:3px;">';
+            html += '<thead><tr><th class="sticky left-0 z-10 bg-[#0b0f17] text-left text-gray-400 font-bold uppercase tracking-wider pr-3 min-w-[170px]">Habit</th>';
+            dateKeys.forEach(k => {
+                const isToday = k === todayStr;
+                const dt = new Date(k + 'T00:00:00');
+                html += `<th class="w-6 min-w-[24px] text-center rounded ${isToday ? 'bg-amber-400 text-gray-950 font-bold' : 'text-gray-500 font-medium'}" title="${isToday ? 'You are here' : k}"><div>${weekdayLetters[dt.getDay()]}</div><div>${dt.getDate()}</div></th>`;
+            });
+            html += '</tr></thead><tbody>';
+
+            groups.forEach(g => {
+                html += `<tr><td colspan="${daysInMonth + 1}" class="pt-3 pb-1 text-xs font-bold uppercase tracking-wider ${g.bad ? 'text-rose-400' : 'text-emerald-400'}"><div class="sticky left-0">${g.title}</div></td></tr>`;
+                HABITS_CONFIG[g.key].forEach(item => {
+                    html += `<tr><td class="sticky left-0 z-10 bg-[#0b0f17] pr-3 text-gray-300 font-medium"><div class="max-w-[170px] truncate" title="${escapeHabitText(item.label)}">${escapeHabitText(item.label)}</div></td>`;
+                    dateKeys.forEach(k => {
+                        const dayData = appData.days[k];
+                        const done = !!(dayData && dayData.habits && dayData.habits[item.id]);
+                        const isFuture = k > todayStr;
+                        const isToday = k === todayStr;
+                        const missed = !done && !isFuture && !isToday && k >= trackingStart;
+                        let cls = 'bg-gray-800/70 text-gray-600';
+                        let inner = '';
+                        if (done) { cls = 'bg-emerald-500 text-gray-950'; inner = '✓'; }
+                        else if (missed) { cls = 'bg-rose-500/80 text-white'; inner = '✕'; }
+                        if (isToday) cls += ' ring-2 ring-amber-400';
+                        html += `<td><button type="button" id="matrix_cell_${k}_${item.id}" ${isFuture ? 'disabled' : ''} onclick="toggleMatrixCell('${k}','${item.id}')" class="w-6 h-6 rounded flex items-center justify-center font-bold ${cls} ${isFuture ? 'opacity-40 cursor-not-allowed' : 'hover:scale-110 transition'}">${inner}</button></td>`;
+                    });
+                    html += '</tr>';
+                });
+                html += `<tr><td colspan="${daysInMonth + 1}" class="py-1"><div class="sticky left-0"><button type="button" onclick="openHabitEditor('add','${g.key}')" class="px-2.5 py-1 rounded-lg border border-dashed border-gray-700 text-gray-400 hover:text-emerald-400 hover:border-emerald-500/50 text-[10px] font-semibold transition"><i class="fa-solid fa-plus mr-1"></i>Add habit</button></div></td></tr>`;
+            });
+
+            html += `<tr><td class="sticky left-0 z-10 bg-[#0b0f17] pr-3 pt-3 text-white font-bold uppercase tracking-wider">Day finished</td>`;
+            dateKeys.forEach(k => {
+                const isFuture = k > todayStr;
+                const isToday = k === todayStr;
+                const finished = getDayScore(k) >= 70;
+                const missed = !finished && !isFuture && !isToday && k >= trackingStart;
+                let cls = 'bg-gray-800/70 text-gray-600';
+                let inner = '';
+                if (finished) { cls = 'bg-emerald-500 text-gray-950'; inner = '✓'; }
+                else if (missed) { cls = 'bg-rose-500/80 text-white'; inner = '✕'; }
+                if (isToday) cls += ' ring-2 ring-amber-400';
+                html += `<td class="pt-3"><div id="matrix_day_finished_${k}" class="w-6 h-6 rounded flex items-center justify-center font-bold ${cls}">${inner}</div></td>`;
+            });
+            html += '</tr></tbody></table>';
+
+            wrap.innerHTML = html;
+        }
+
+        function getTodayDateString() {
+            const d = new Date();
+            return d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0');
+        }
+
+        const DEFAULT_WORKOUTS = {
+            push: {
+                title: "Push Day (Chest, Shoulders, Triceps)",
+                subtitle: "Focus on controlled eccentric and clean lockout",
+                exercises: [
+                    { id: 'ex_push_1', name: 'Incline Dumbbell Press', target: '3 x 8-10', weight: '' },
+                    { id: 'ex_push_2', name: 'Flat Dumbbell Bench Press', target: '3 x 8-10', weight: '' },
+                    { id: 'ex_push_3', name: 'Overhead Cable Triceps Extension', target: '3 x 10-12', weight: '' },
+                    { id: 'ex_push_4', name: 'Lateral Raises', target: '4 x 12-15', weight: '' }
+                ]
+            },
+            pull: {
+                title: "Pull Day (Back, Biceps, Rear Delts)",
+                subtitle: "Drive with elbows and squeeze shoulder blades",
+                exercises: [
+                    { id: 'ex_pull_1', name: 'Lat Pulldowns or Pull-ups', target: '3 x 8-10', weight: '' },
+                    { id: 'ex_pull_2', name: 'Seated Cable Rows', target: '3 x 10-12', weight: '' },
+                    { id: 'ex_pull_3', name: 'Incline Dumbbell Bicep Curls', target: '3 x 10-12', weight: '' },
+                    { id: 'ex_pull_4', name: 'Hammer Curls', target: '3 x 10-12', weight: '' }
+                ]
+            },
+            legs: {
+                title: "Legs & Abs Day",
+                subtitle: "Deep controlled depth and core bracing",
+                exercises: [
+                    { id: 'ex_legs_1', name: 'Goblet Squats or Hack Squats', target: '3 x 8-10', weight: '' },
+                    { id: 'ex_legs_2', name: 'Romanian Deadlifts (RDLs)', target: '3 x 8-10', weight: '' },
+                    { id: 'ex_legs_3', name: 'Leg Extensions', target: '3 x 12-15', weight: '' },
+                    { id: 'ex_legs_4', name: 'Hanging Leg Raises', target: '3 x 12-15', weight: '' }
+                ]
+            },
+            upper: {
+                title: "Upper Body Hypertrophy",
+                subtitle: "Pump focus with moderate loads and shorter rests",
+                exercises: [
+                    { id: 'ex_upper_1', name: 'Dumbbell Shoulder Press', target: '3 x 10-12', weight: '' },
+                    { id: 'ex_upper_2', name: 'Chest Flyes (Cable or Pec Deck)', target: '3 x 12-15', weight: '' },
+                    { id: 'ex_upper_3', name: 'Face Pulls', target: '4 x 15', weight: '' },
+                    { id: 'ex_upper_4', name: 'Tricep Rope Pushdowns', target: '3 x 12-15', weight: '' }
+                ]
+            },
+            rest: {
+                title: "Active Recovery & Mobility",
+                subtitle: "Stretching, walking, and deep hydration",
+                exercises: [
+                    { id: 'ex_rest_1', name: 'Light Walking or Incline Treadmill', target: '30-45 mins', weight: '' },
+                    { id: 'ex_rest_2', name: 'Thoracic & Foam Rolling', target: '15 mins', weight: '' }
+                ]
+            }
+        };
+
+        let HABITS_CONFIG = {
+            prayers: [
+                { id: 'p_fajr', label: 'Fajr Prayer (On Time)' },
+                { id: 'p_dhuhr', label: 'Dhuhr Prayer (On Time)' },
+                { id: 'p_asr', label: 'Asr Prayer (On Time)' },
+                { id: 'p_maghrib', label: 'Maghrib Prayer (On Time)' },
+                { id: 'p_isha', label: 'Isha Prayer (On Time)' }
+            ],
+            skincare: [
+                { id: 's_skin', label: 'Gentle Cleanser, Moisturizer & Daily SPF' },
+                { id: 's_hair', label: 'Curl Care (Hydrating Leave-in & Silk Pillowcase)' },
+                { id: 's_sleep', label: '7.5 - 9 Hours Sleep (No Phone in Bed)' }
+            ],
+            posture: [
+                { id: 'm_meditate', label: '10 Min Gratitude / Mindfulness / Quran Reflection' },
+                { id: 'm_posture', label: '5 Min Thoracic Extensions & Chin Tucks' },
+                { id: 'm_reading', label: 'Read 15 Pages of a Book / Self-Growth' },
+                { id: 'm_hydrate', label: 'Full 3.5 - 4L Water Intake Target Met' }
+            ],
+            badHabits: [
+                { id: 'b_sugar', label: 'Avoided Processed Sugars & Junk Micro-Snacks' },
+                { id: 'b_face', label: 'Stopped Touching/Picking Face & Hair' },
+                { id: 'b_scroll', label: 'No Social Media Scrolling 1 Hour Before Bed' },
+                { id: 'b_soda', label: 'Zero Sodas / Energy Drinks' }
+            ]
+        };
+
+        let appData = {
+            activeDate: getTodayDateString(),
+            selectedWorkoutTab: 'push',
+            selectedYear: String(new Date().getFullYear()),
+            gymStartDate: getTodayDateString(),
+            userAccount: null,
+            customWorkouts: null,
+            bodyWeights: {},
+            mainPrs: {},
+            days: {}
+        };
+
+        function getDayData(dateStr) {
+            if (!appData.days[dateStr]) {
+                appData.days[dateStr] = {
+                    habits: {},
+                    gymHabit: false,
+                    water: 0,
+                    workoutWeights: {},
+                    workoutCompleted: {},
+                    bodyWeight: '',
+                    mainPr: ''
+                };
+            }
+            return appData.days[dateStr];
+        }
+
+        function loadState() {
+            try {
+                const saved = localStorage.getItem('lifetime_glowup_tracker_v3');
+                if (saved) {
+                    const parsed = JSON.parse(saved);
+                    appData = { ...appData, ...parsed };
+                    if (appData.registeredAccounts) {
+                        delete appData.registeredAccounts; // old plain-text passwords
+                        localStorage.setItem('lifetime_glowup_tracker_v3', JSON.stringify(appData));
+                    }
+                    if (appData.habitsConfig) { HABITS_CONFIG = appData.habitsConfig; }
+                    if (!appData.gymStartDate) {
+                        appData.gymStartDate = getTodayDateString();
+                    }
+                }
+            } catch (e) {
+                console.error("Error loading localStorage:", e);
+            }
+        }
+
+        function saveState() {
+            try {
+                localStorage.setItem('lifetime_glowup_tracker_v3', JSON.stringify(appData));
+                if (window.firebaseAuth && window.firebaseAuth.currentUser && window.firebaseDb && window.cloudReady) {
+                    const user = window.firebaseAuth.currentUser;
+                    const appId = typeof __app_id !== 'undefined' ? __app_id : 'default-app-id';
+                    const userRef = doc(window.firebaseDb, 'artifacts', appId, 'users', user.uid, 'profile', 'data');
+                    setDoc(userRef, { appData: appData, updatedAt: new Date().toISOString() }).catch(err => {
+                        console.debug("Firestore sync debug:", err);
+                    });
+                }
+            } catch (e) {
+                console.error("Error saving localStorage:", e);
+            }
+            updateGlobalMetrics();
+            renderCalendarGrid();
+            renderYearlyHeatmap();
+            renderGymJourneyCounter();
+            updateAuthUI();
+        }
+
+        let currentAuthMode = 'signin';
+
+        function openAuthModal() {
+            switchAuthMode('signin');
+            document.getElementById('authModal').classList.remove('hidden');
+        }
+
+        function closeAuthModal() {
+            document.getElementById('authModal').classList.add('hidden');
+        }
+
+        function switchAuthMode(mode) {
+            currentAuthMode = mode;
+            const tabSignin = document.getElementById('authTabSignin');
+            const tabSignup = document.getElementById('authTabSignup');
+            const submitBtn = document.getElementById('authActionSubmitBtn');
+            const modalTitle = document.getElementById('authModalTitle');
+
+            if (mode === 'signup') {
+                tabSignup.className = "py-2 text-xs font-bold rounded-lg bg-emerald-500 text-gray-950 transition";
+                tabSignin.className = "py-2 text-xs font-bold rounded-lg text-gray-400 hover:text-white transition";
+                submitBtn.innerText = "Create New Account";
+                modalTitle.innerText = "Create Your Cloud Account";
+            } else {
+                tabSignin.className = "py-2 text-xs font-bold rounded-lg bg-emerald-500 text-gray-950 transition";
+                tabSignup.className = "py-2 text-xs font-bold rounded-lg text-gray-400 hover:text-white transition";
+                submitBtn.innerText = "Sign In to Account";
+                modalTitle.innerText = "Sign In & Sync Cloud Account";
+            }
+        }
+
+        async function realGoogleSignIn() {
+            try {
+                if (!window.firebaseAuth || !window.GoogleAuthProvider) {
+                    throw new Error("Firebase auth not initialized.");
+                }
+                const provider = new window.GoogleAuthProvider();
+                provider.setCustomParameters({ prompt: 'select_account' });
+                const result = await window.signInWithPopup(window.firebaseAuth, provider);
+                const user = result.user;
+                completeSignIn(user.email, user.displayName || user.email.split('@')[0], 'Google');
+            } catch (error) {
+                console.error("Google Sign-In Error:", error);
+                let msg = "Google sign-in failed: " + (error.code || error.message);
+                if (error.code === 'auth/popup-blocked') msg = "Popup was blocked. Allow popups for this site and try again.";
+                else if (error.code === 'auth/popup-closed-by-user') msg = "Sign-in window was closed before finishing.";
+                else if (error.code === 'auth/unauthorized-domain') msg = "This domain isn't authorized in Firebase. Add it under Authentication > Settings > Authorized domains.";
+                else if (error.code === 'auth/operation-not-allowed') msg = "Google sign-in isn't enabled in the Firebase console.";
+                else if (error.code === 'auth/invalid-api-key') msg = "Firebase API key is invalid. Check your config.";
+                alert(msg);
+            }
+        }
+
+        async function submitEmailAuth() {
+            const email = document.getElementById('authEmailInput').value.trim();
+            const password = document.getElementById('authPasswordInput').value;
+
+            if (!email || !password) {
+                alert("Please enter both email and password.");
+                return;
+            }
+
+            try {
+                const action = currentAuthMode === 'signup' ? window.createUserWithEmailAndPassword : window.signInWithEmailAndPassword;
+                if (!window.firebaseAuth || !action) throw new Error('Cloud sign-in is unavailable. Check your connection.');
+                const cred = await action(window.firebaseAuth, email, password);
+                completeSignIn(cred.user.email, cred.user.email.split('@')[0], 'Email');
+            } catch (err) {
+                alert('Could not ' + (currentAuthMode === 'signup' ? 'create the account: ' : 'sign in: ') + (err.code || err.message));
+            }
+        }
+
+        function completeSignIn(email, name, provider) {
+            // Do not invent a fake UID — onAuthStateChanged already sets the real Firebase user.
+            // Just close the modal and let the auth listener + saveState handle the rest.
+            closeAuthModal();
+            // Force a local save so UI updates immediately while cloud sync catches up
+            if (typeof saveState === 'function') saveState();
+        }
+
+        function signOutAccount() {
+            if (window.firebaseAuth && window.signOut) {
+                window.signOut(window.firebaseAuth).catch(e => console.debug(e));
+            }
+            appData.userAccount = null;
+            saveState();
+        }
+
+        function updateAuthUI() {
+            const accountInfo = document.getElementById('authAccountInfo');
+            const openBtn = document.getElementById('openAuthModalBtn');
+            const avatarBadge = document.getElementById('userAvatarBadge');
+            const nameDisplay = document.getElementById('userNameDisplay');
+
+            if (appData.userAccount) {
+                accountInfo.classList.remove('hidden');
+                accountInfo.classList.add('flex');
+                openBtn.classList.add('hidden');
+                if (avatarBadge) avatarBadge.innerText = (appData.userAccount.name || 'U').charAt(0).toUpperCase();
+                if (nameDisplay) nameDisplay.innerText = appData.userAccount.name || appData.userAccount.email;
+            } else {
+                accountInfo.classList.remove('flex');
+                accountInfo.classList.add('hidden');
+                openBtn.classList.remove('hidden');
+            }
+        }
+
+        // --- Navigation & Day Functions ---
+        function changeDay(delta) {
+            const curr = new Date(appData.activeDate);
+            curr.setDate(curr.getDate() + delta);
+            appData.activeDate = curr.getFullYear() + '-' + String(curr.getMonth() + 1).padStart(2, '0') + '-' + String(curr.getDate()).padStart(2, '0');
+            saveState();
+            renderHabits();
+            renderGymWorkoutTab();
+        }
+
+        function jumpToToday() {
+            appData.activeDate = getTodayDateString();
+            saveState();
+            renderHabits();
+            renderGymWorkoutTab();
+        }
+
+        function selectDateFromPicker(dateStr) {
+            if (!dateStr) return;
+            appData.activeDate = dateStr;
+            saveState();
+            renderHabits();
+            renderGymWorkoutTab();
+        }
+
+        function switchTab(tabId) {
+            document.querySelectorAll('.tab-content').forEach(el => el.classList.add('hidden'));
+            document.querySelectorAll('.tab-btn').forEach(btn => {
+                btn.classList.remove('border-emerald-500', 'text-emerald-400', 'bg-emerald-500/10');
+                btn.classList.add('border-transparent', 'text-gray-400');
+            });
+            document.getElementById('tab-content-' + tabId).classList.remove('hidden');
+            const activeBtn = document.getElementById('tab-' + tabId);
+            activeBtn.classList.remove('border-transparent', 'text-gray-400');
+            activeBtn.classList.add('border-emerald-500', 'text-emerald-400', 'bg-emerald-500/10');
+        }
+
+        function resetCurrentDay() {
+            if (confirm("Reset tracking data for " + appData.activeDate + "?")) {
+                appData.days[appData.activeDate] = {
+                    habits: {},
+                    gymHabit: false,
+                    water: 0,
+                    workoutWeights: {},
+                    workoutCompleted: {},
+                    bodyWeight: '',
+                    mainPr: ''
+                };
+                saveState();
+                renderHabits();
+                renderGymWorkoutTab();
+            }
+        }
+
+        function confirmResetAll() {
+            if (confirm("Are you sure you want to reset all lifetime tracking data?")) {
+                appData.days = {};
+                saveState();
+                renderHabits();
+                renderGymWorkoutTab();
+                renderCalendarGrid();
+                renderYearlyHeatmap();
+            }
+        }
+
+        function toggleGymHabitCard() {
+            const day = getDayData(appData.activeDate);
+            day.gymHabit = !day.gymHabit;
+            saveState();
+            renderHabits();
+        }
+
+        function toggleHabit(id) {
+            const day = getDayData(appData.activeDate);
+            day.habits[id] = !day.habits[id];
+            saveStateThrottled();
+            renderHabits();
+            updateGlobalMetrics();
+            if (typeof renderHabitMatrix === 'function') renderHabitMatrix();
+        }
+
+        let pendingHabitDelete = null;
+
+        function deleteHabit(group, id) {
+            pendingHabitDelete = { group: group, id: id };
+            document.getElementById('habitDeleteModal').classList.remove('hidden');
+        }
+
+        function closeHabitDeleteModal() {
+            pendingHabitDelete = null;
+            document.getElementById('habitDeleteModal').classList.add('hidden');
+        }
+
+        function confirmDeleteHabit() {
+            if (!pendingHabitDelete) return;
+            const group = pendingHabitDelete.group;
+            const id = pendingHabitDelete.id;
+            HABITS_CONFIG[group] = HABITS_CONFIG[group].filter(h => h.id !== id);
+            Object.values(appData.days).forEach(d => { if (d.habits) delete d.habits[id]; });
+            appData.habitsConfig = HABITS_CONFIG;
+            closeHabitDeleteModal();
+            saveState();
+            renderHabits();
+            if (typeof renderHabitMatrix === 'function') renderHabitMatrix();
+        }
+
+        let habitEditorState = null;
+
+        function escapeHabitText(str) {
+            return String(str).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;').replace(/'/g, '&#39;');
+        }
+
+        // Alias used by gym tab and custom-split editor (was missing → ReferenceError)
+        function escapeHtml(str) {
+            return escapeHabitText(str);
+        }
+
+        function openHabitEditor(mode, group, id) {
+            habitEditorState = { mode: mode, group: group, id: id || null };
+            const input = document.getElementById('habitEditorInput');
+            const title = document.getElementById('habitEditorTitle');
+            const saveBtn = document.getElementById('habitEditorSaveBtn');
+            if (mode === 'rename') {
+                const item = HABITS_CONFIG[group].find(h => h.id === id);
+                title.innerText = 'Rename habit';
+                saveBtn.innerText = 'Save';
+                input.value = item ? item.label : '';
+            } else {
+                title.innerText = 'Add a new habit';
+                saveBtn.innerText = 'Add habit';
+                input.value = '';
+            }
+            document.getElementById('habitEditorModal').classList.remove('hidden');
+            setTimeout(() => input.focus(), 50);
+        }
+
+        function closeHabitEditor() {
+            habitEditorState = null;
+            document.getElementById('habitEditorModal').classList.add('hidden');
+        }
+
+        function saveHabitEditor() {
+            if (!habitEditorState) return;
+            const value = document.getElementById('habitEditorInput').value.trim().slice(0, 80);
+            if (!value) {
+                document.getElementById('habitEditorInput').focus();
+                return;
+            }
+            const group = habitEditorState.group;
+            if (habitEditorState.mode === 'rename') {
+                const item = HABITS_CONFIG[group].find(h => h.id === habitEditorState.id);
+                if (item) item.label = value;
+            } else {
+                HABITS_CONFIG[group].push({ id: 'c_' + Date.now(), label: value });
+            }
+            appData.habitsConfig = HABITS_CONFIG;
+            closeHabitEditor();
+            saveState();
+            renderHabits();
+            if (typeof renderHabitMatrix === 'function') renderHabitMatrix();
+        }
+
+        function getTotalTasks() {
+            const n = HABITS_CONFIG.prayers.length + HABITS_CONFIG.skincare.length + HABITS_CONFIG.posture.length + HABITS_CONFIG.badHabits.length + 1;
+            return Math.max(n, 1);
+        }
+
+        function habitRowHtml(group, item, checked, wide, bad) {
+            const activeCls = bad ? 'bg-rose-500/10 border-rose-500 text-white' : 'bg-emerald-500/10 border-emerald-500 text-white';
+            const idleCls = 'bg-[#0b0f17]/50 border-gray-800 text-gray-300 hover:border-gray-700';
+            const boxActive = bad ? 'bg-rose-500 border-rose-500 text-white' : 'bg-emerald-500 border-emerald-500 text-gray-950';
+            const icon = bad ? 'fa-shield' : 'fa-check';
+            return `
+                <div onclick="toggleHabit('${item.id}')" class="cursor-pointer ${wide ? 'w-full' : ''} p-3 rounded-xl border text-left transition flex items-center justify-between ${checked ? activeCls : idleCls}">
+                    <span class="text-xs font-semibold pr-2">${escapeHabitText(item.label)}</span>
+                    <div class="flex items-center space-x-1.5 flex-shrink-0">
+                        <button type="button" onclick="event.stopPropagation(); openHabitEditor('rename', '${group}', '${item.id}')" class="w-6 h-6 rounded-md text-gray-500 hover:text-emerald-400 hover:bg-emerald-500/10 flex items-center justify-center transition" title="Rename habit">
+                            <i class="fa-solid fa-pen text-[10px]"></i>
+                        </button>
+                        <button type="button" onclick="event.stopPropagation(); deleteHabit('${group}', '${item.id}')" class="w-6 h-6 rounded-md text-gray-500 hover:text-rose-400 hover:bg-rose-500/10 flex items-center justify-center transition" title="Delete habit">
+                            <i class="fa-solid fa-trash text-[10px]"></i>
+                        </button>
+                        <div class="w-5 h-5 rounded-md border flex items-center justify-center ${checked ? boxActive : 'border-gray-700 bg-gray-900'}">
+                            ${checked ? '<i class="fa-solid ' + icon + ' text-[10px]"></i>' : ''}
+                        </div>
+                    </div>
+                </div>`;
+        }
+
+        function renderHabits() {
+            const dayData = getDayData(appData.activeDate);
+            if (!dayData.habits) dayData.habits = {};
+            
+            // Current Day Header
+            const dateObj = new Date(appData.activeDate);
+            const options = { weekday: 'long', year: 'numeric', month: 'short', day: 'numeric' };
+            document.getElementById('currentDayTitle').innerText = dateObj.toLocaleDateString(undefined, options);
+            document.getElementById('liveDateText').innerText = (appData.activeDate === getTodayDateString()) ? "Today" : "Selected Date";
+            if (document.getElementById('datePickerInput')) {
+                document.getElementById('datePickerInput').value = appData.activeDate;
+            }
+
+            const build = (group, wide, bad) => {
+                const rows = HABITS_CONFIG[group].map(item => habitRowHtml(group, item, !!dayData.habits[item.id], wide, bad)).join('');
+                const addBtn = `
+                    <button type="button" onclick="openHabitEditor('add', '${group}')" class="${wide ? 'w-full' : ''} p-3 rounded-xl border border-dashed border-gray-700 text-gray-400 hover:text-emerald-400 hover:border-emerald-500/50 text-xs font-semibold flex items-center justify-center space-x-2 transition">
+                        <i class="fa-solid fa-plus text-[10px]"></i>
+                        <span>Add habit</span>
+                    </button>`;
+                return rows + addBtn;
+            };
+
+            document.getElementById('prayersHabitsList').innerHTML = build('prayers', false, false);
+            
+            // Gym Habit
+            const gymHabitContainer = document.getElementById('gymHabitCardList');
+            gymHabitContainer.innerHTML = `
+                <div onclick="toggleGymHabitCard()" class="flex items-center space-x-3 p-3.5 rounded-xl bg-[#0b0f17] border border-gray-800 hover:border-gray-700 cursor-pointer transition select-none">
+                    <input type="checkbox" ${dayData.gymHabit ? 'checked' : ''} onclick="event.stopPropagation(); toggleGymHabitCard()" class="w-4 h-4 rounded text-teal-500 bg-gray-900 border-gray-700 focus:ring-teal-500 pointer-events-none">
+                    <span class="text-xs font-semibold text-gray-200 flex-grow">Completed Today's Scheduled Gym Session & Progressive Overload</span>
+                </div>
+            `;
+
+            // Water Cups
+            const waterCups = document.getElementById('waterCupsContainer');
+            let waterHtml = '';
+            for (let i = 1; i <= 8; i++) {
+                const filled = dayData.water >= (i * 0.5);
+                waterHtml += `
+                    <button type="button" onclick="setWater(${i * 0.5})" class="flex flex-col items-center justify-center p-3 rounded-xl border transition ${filled ? 'bg-blue-500/20 border-blue-500/50 text-blue-400' : 'bg-[#0b0f17] border-gray-800 text-gray-600 hover:text-gray-400'}">
+                        <i class="fa-solid fa-glass-water text-lg mb-1"></i>
+                        <span class="text-[10px] font-bold">${i * 0.5}L</span>
+                    </button>
+                `;
+            }
+            waterCups.innerHTML = waterHtml;
+            document.getElementById('todayWaterLitres').innerText = (dayData.water || 0).toFixed(1);
+            const waterBadge = document.getElementById('waterGoalBadge');
+            if ((dayData.water || 0) >= 4.0) {
+                waterBadge.innerText = "Goal Met (4L)";
+                waterBadge.className = "self-start sm:self-auto text-xs font-semibold px-2.5 py-1 rounded-full bg-blue-500/20 text-blue-400 border border-blue-500/30";
+            } else {
+                waterBadge.innerText = "Incomplete";
+                waterBadge.className = "self-start sm:self-auto text-xs font-semibold px-2.5 py-1 rounded-full bg-gray-800 text-gray-400 border border-gray-700";
+            }
+
+            document.getElementById('skincareHabitsList').innerHTML = build('skincare', true, false);
+            document.getElementById('postureHabitsList').innerHTML = build('posture', true, false);
+            document.getElementById('badHabitsList').innerHTML = build('badHabits', false, true);
+        }
+
+        function setWater(amount) {
+            const day = getDayData(appData.activeDate);
+            if (day.water === amount) {
+                day.water = amount - 0.5;
+            } else {
+                day.water = amount;
+            }
+            saveStateThrottled();
+            renderHabits();
+            updateGlobalMetrics();
+        }
+
+        // --- Gym Routine & Workout Split Functions ---
+        function renderGymWorkoutTab() {
+            const activeKey = appData.selectedWorkoutTab || 'push';
+            const workouts = appData.customWorkouts || JSON.parse(JSON.stringify(DEFAULT_WORKOUTS));
+            const currentWorkout = workouts[activeKey] || workouts['push'];
+            const day = getDayData(appData.activeDate);
+
+            const selectorContainer = document.getElementById('workoutSplitSelector');
+            selectorContainer.innerHTML = Object.keys(workouts).map(key => {
+                const w = workouts[key];
+                const isActive = key === activeKey;
+                return `
+                    <button type="button" onclick="selectWorkoutTab('${key}')" class="px-3 py-2 rounded-lg text-xs font-bold transition ${isActive ? 'bg-emerald-500 text-gray-950 shadow-md' : 'text-gray-400 hover:text-white hover:bg-gray-800'}">
+                        ${w.title.split('(')[0].trim()}
+                    </button>
+                `;
+            }).join('');
+
+            document.getElementById('currentWorkoutTitle').innerText = currentWorkout.title;
+            document.getElementById('currentWorkoutSubtitle').innerText = currentWorkout.subtitle;
+
+            const exerciseContainer = document.getElementById('exerciseListContainer');
+            let completedCount = 0;
+            const totalExercises = currentWorkout.exercises.length;
+
+            exerciseContainer.innerHTML = currentWorkout.exercises.map((ex, idx) => {
+                const isCompleted = day.workoutCompleted[ex.id];
+                if (isCompleted) completedCount++;
+                const weightVal = day.workoutWeights[ex.id] || '';
+
+                return `
+                    <div class="flex flex-col sm:flex-row sm:items-center justify-between p-4 rounded-xl bg-[#0b0f17] border border-gray-800 gap-3">
+                        <div class="flex items-center space-x-3">
+                            <button type="button" onclick="toggleExerciseCompleted('${ex.id}')" class="w-7 h-7 rounded-lg flex items-center justify-center border transition ${isCompleted ? 'bg-emerald-500 text-gray-950 border-emerald-400' : 'bg-gray-900 border-gray-700 text-gray-500 hover:text-white'}">
+                                <i class="fa-solid fa-check text-xs"></i>
+                            </button>
+                            <div>
+                                <h4 class="text-xs font-bold text-white">${idx + 1}. ${escapeHtml(ex.name)}</h4>
+                                <span class="text-[10px] text-emerald-400 font-semibold">Target: ${escapeHtml(ex.target)}</span>
+                            </div>
+                        </div>
+                        <div class="flex items-center space-x-2">
+                            <input type="text" value="${escapeHtml(weightVal)}" onchange="saveExerciseWeight('${ex.id}', this.value)" placeholder="e.g. 20kg x 10" class="bg-gray-900 border border-gray-700 text-white text-xs px-3 py-1.5 rounded-lg w-36">
+                        </div>
+                    </div>
+                `;
+            }).join('');
+
+            document.getElementById('workoutCompletionStatus').innerText = `${completedCount}/${totalExercises} Completed`;
+            document.getElementById('bodyWeightInput').value = day.bodyWeight || '';
+            document.getElementById('mainPrInput').value = day.mainPr || '';
+        }
+
+        function selectWorkoutTab(key) {
+            appData.selectedWorkoutTab = key;
+            renderGymWorkoutTab();
+        }
+
+        function toggleExerciseCompleted(exId) {
+            const day = getDayData(appData.activeDate);
+            day.workoutCompleted[exId] = !day.workoutCompleted[exId];
+            saveStateThrottled();
+            renderGymWorkoutTab();
+        }
+
+        function saveExerciseWeight(exId, val) {
+            const day = getDayData(appData.activeDate);
+            day.workoutWeights[exId] = val;
+            saveStateThrottled();
+        }
+
+        function saveBodyWeight(val) {
+            const day = getDayData(appData.activeDate);
+            day.bodyWeight = val;
+            saveStateThrottled();
+        }
+
+        function saveMainPr(val) {
+            const day = getDayData(appData.activeDate);
+            day.mainPr = val;
+            saveStateThrottled();
+        }
+
+        function renderGymJourneyCounter() {
+            const startStr = appData.gymStartDate || getTodayDateString();
+            const start = new Date(startStr);
+            const now = new Date(appData.activeDate);
+            const diffDays = Math.max(0, Math.floor((now - start) / (1000 * 60 * 60 * 24))) + 1;
+            
+            const options = { weekday: 'long', year: 'numeric', month: 'long', day: 'numeric' };
+            document.getElementById('gymJourneyCounterBadge').innerText = now.toLocaleDateString(undefined, options);
+            
+            let milestone = "Day " + diffDays + " of Lifetime Re-entry Protocol";
+            if (diffDays >= 30) milestone = "Phase 2 Unlocked: Hypertrophy Master";
+            else if (diffDays >= 14) milestone = "Consistency Habit Formed (Week 2)";
+            document.getElementById('gymMilestoneText').innerText = milestone;
+        }
+
+        // --- Custom Split Modal Handlers ---
+        function openCustomSplitModal() {
+            const workouts = appData.customWorkouts || JSON.parse(JSON.stringify(DEFAULT_WORKOUTS));
+            const container = document.getElementById('modalSplitEditorContainer');
+            
+            container.innerHTML = Object.keys(workouts).map(key => {
+                const w = workouts[key];
+                return `
+                    <div class="bg-[#0b0f17] border border-gray-800 rounded-xl p-4 space-y-3">
+                        <div class="flex items-center justify-between">
+                            <input type="text" id="split_title_${key}" value="${escapeHtml(w.title)}" class="bg-gray-900 border border-gray-700 text-white text-xs font-bold px-3 py-1.5 rounded-lg w-full mr-2">
+                            <button type="button" onclick="deleteSplitDay('${key}')" class="text-gray-500 hover:text-rose-400 p-1" title="Delete Split"><i class="fa-solid fa-trash text-xs"></i></button>
+                        </div>
+                        <input type="text" id="split_sub_${key}" value="${escapeHtml(w.subtitle)}" class="bg-gray-900 border border-gray-700 text-gray-400 text-xs px-3 py-1 rounded-lg w-full">
+                        <div class="space-y-2 pt-1" id="split_ex_list_${key}">
+                            ${w.exercises.map((ex, i) => `
+                                <div class="flex items-center space-x-2">
+                                    <input type="text" id="split_ex_${key}_${i}_name" value="${escapeHtml(ex.name)}" class="bg-gray-950 border border-gray-800 text-white text-xs px-2.5 py-1 rounded-lg flex-grow">
+                                    <input type="text" id="split_ex_${key}_${i}_target" value="${escapeHtml(ex.target)}" class="bg-gray-950 border border-gray-800 text-gray-300 text-xs px-2.5 py-1 rounded-lg w-24">
+                                </div>
+                            `).join('')}
+                        </div>
+                    </div>
+                `;
+            }).join('');
+
+            document.getElementById('customSplitModal').classList.remove('hidden');
+        }
+
+        function closeCustomSplitModal() {
+            document.getElementById('customSplitModal').classList.add('hidden');
+        }
+
+        function saveCustomSplit() {
+            const workouts = appData.customWorkouts || JSON.parse(JSON.stringify(DEFAULT_WORKOUTS));
+            Object.keys(workouts).forEach(key => {
+                const titleInput = document.getElementById('split_title_' + key);
+                const subInput = document.getElementById('split_sub_' + key);
+                if (titleInput) workouts[key].title = titleInput.value;
+                if (subInput) workouts[key].subtitle = subInput.value;
+
+                workouts[key].exercises.forEach((ex, i) => {
+                    const nameInput = document.getElementById(`split_ex_${key}_${i}_name`);
+                    const targetInput = document.getElementById(`split_ex_${key}_${i}_target`);
+                    if (nameInput) ex.name = nameInput.value;
+                    if (targetInput) ex.target = targetInput.value;
+                });
+            });
+
+            appData.customWorkouts = workouts;
+            saveState();
+            closeCustomSplitModal();
+            renderGymWorkoutTab();
+        }
+
+        function deleteSplitDay(key) {
+            if (!appData.customWorkouts) appData.customWorkouts = JSON.parse(JSON.stringify(DEFAULT_WORKOUTS));
+            if (Object.keys(appData.customWorkouts).length <= 1) {
+                alert("You must keep at least one workout split.");
+                return;
+            }
+            delete appData.customWorkouts[key];
+            if (appData.selectedWorkoutTab === key) {
+                appData.selectedWorkoutTab = Object.keys(appData.customWorkouts)[0];
+            }
+            openCustomSplitModal();
+        }
+
+        function addNewWorkoutDayPrompt() {
+            document.getElementById('promptSplitTitle').value = '';
+            document.getElementById('promptSplitSubtitle').value = '';
+            document.getElementById('promptSplitExercise').value = '';
+            document.getElementById('newSplitPromptModal').classList.remove('hidden');
+        }
+
+        function closeNewSplitPrompt() {
+            document.getElementById('newSplitPromptModal').classList.add('hidden');
+        }
+
+        function confirmAddNewSplit() {
+            const title = document.getElementById('promptSplitTitle').value.trim();
+            const subtitle = document.getElementById('promptSplitSubtitle').value.trim();
+            const exercise = document.getElementById('promptSplitExercise').value.trim();
+
+            if (!title) {
+                alert("Please enter a split title.");
+                return;
+            }
+
+            if (!appData.customWorkouts) appData.customWorkouts = JSON.parse(JSON.stringify(DEFAULT_WORKOUTS));
+            const newKey = 'split_' + Date.now();
+            appData.customWorkouts[newKey] = {
+                title: title,
+                subtitle: subtitle || 'Custom workout routine',
+                exercises: [
+                    { id: 'ex_' + newKey + '_1', name: exercise || 'Primary Exercise', target: '3 x 8-10', weight: '' }
+                ]
+            };
+
+            appData.selectedWorkoutTab = newKey;
+            saveState();
+            closeNewSplitPrompt();
+            openCustomSplitModal();
+            renderGymWorkoutTab();
+        }
+
+        // --- Dashboard, Metrics & Calendar Matrix ---
+        function updateGlobalMetrics() {
+            let streak = 0;
+            let d = new Date();
+            let todayStr = getTodayDateString();
+            
+            while (true) {
+                const str = d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0');
+                const day = appData.days[str];
+                const score = calculateDayScore(day);
+                if (score >= 50 || str === todayStr) {
+                    if (score >= 50) streak++;
+                    d.setDate(d.getDate() - 1);
+                } else {
+                    break;
+                }
+            }
+            document.getElementById('streakCount').innerText = streak;
+
+            const todayDay = getDayData(todayStr);
+            const todayPct = calculateDayScore(todayDay);
+            document.getElementById('todayScore').innerText = todayPct + '%';
+            document.getElementById('todayProgressBar').style.width = todayPct + '%';
+        }
+
+        function calculateDayScore(day) {
+            if (!day) return 0;
+            let total = getTotalTasks();
+            let checked = 0;
+            HABITS_CONFIG.prayers.forEach(p => { if (day.habits[p.id]) checked++; });
+            if (day.gymHabit) checked++;
+            HABITS_CONFIG.skincare.forEach(s => { if (day.habits[s.id]) checked++; });
+            HABITS_CONFIG.posture.forEach(p => { if (day.habits[p.id]) checked++; });
+            HABITS_CONFIG.badHabits.forEach(b => { if (day.habits[b.id]) checked++; });
+            return Math.round((checked / total) * 100);
+        }
+
+        function renderCalendarGrid() {
+            const container = document.getElementById('calendarGrid');
+            let html = '';
+            const curr = new Date();
+            for (let i = 13; i >= 0; i--) {
+                const d = new Date(curr);
+                d.setDate(d.getDate() - i);
+                const str = d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0');
+                const day = appData.days[str];
+                const score = calculateDayScore(day);
+                const isActive = str === appData.activeDate;
+
+                html += `
+                    <button type="button" onclick="selectDateFromPicker('${str}')" class="p-3 rounded-xl border flex flex-col items-center justify-center transition ${isActive ? 'bg-emerald-500/20 border-emerald-500 text-white' : 'bg-[#0b0f17] border-gray-800 text-gray-400 hover:border-gray-700'}">
+                        <span class="text-[10px] font-semibold">${d.toLocaleDateString(undefined, { weekday: 'short' })}</span>
+                        <span class="text-sm font-extrabold mt-0.5">${d.getDate()}</span>
+                        <span class="text-[9px] mt-1 px-1.5 py-0.5 rounded ${score >= 80 ? 'bg-emerald-500/20 text-emerald-400' : score >= 40 ? 'bg-amber-500/20 text-amber-400' : 'bg-gray-800 text-gray-500'}">${score}%</span>
+                    </button>
+                `;
+            }
+            container.innerHTML = html;
+        }
+
+        function changeYearFilter(year) {
+            appData.selectedYear = year;
+            renderYearlyHeatmap();
+        }
+
+        function renderYearlyHeatmap() {
+            const year = appData.selectedYear || String(new Date().getFullYear());
+            document.getElementById('yearlyBoxTitle').innerText = `${year} Yearly Days Finished Heatmap`;
+            const container = document.getElementById('yearlyHeatmapGrid');
+            const todayStr = getTodayDateString();
+            const trackingStart = getTrackingStart();
+
+            const isLeap = (year % 4 === 0);
+            const months = [
+                { name: 'January', start: 0, end: 31 },
+                { name: 'February', start: 31, end: (isLeap ? 60 : 59) },
+                { name: 'March', start: (isLeap ? 60 : 59), end: (isLeap ? 91 : 90) },
+                { name: 'April', start: (isLeap ? 91 : 90), end: (isLeap ? 121 : 120) },
+                { name: 'May', start: (isLeap ? 121 : 120), end: (isLeap ? 152 : 151) },
+                { name: 'June', start: (isLeap ? 152 : 151), end: (isLeap ? 182 : 181) },
+                { name: 'July', start: (isLeap ? 182 : 181), end: (isLeap ? 213 : 212) },
+                { name: 'August', start: (isLeap ? 213 : 212), end: (isLeap ? 244 : 243) },
+                { name: 'September', start: (isLeap ? 244 : 243), end: (isLeap ? 274 : 273) },
+                { name: 'October', start: (isLeap ? 274 : 273), end: (isLeap ? 305 : 304) },
+                { name: 'November', start: (isLeap ? 305 : 304), end: (isLeap ? 335 : 334) },
+                { name: 'December', start: (isLeap ? 335 : 334), end: (isLeap ? 366 : 365) }
+            ];
+
+            let html = '';
+            let totalDaysFinished = 0;
+            const startDate = new Date(parseInt(year, 10), 0, 1);
+
+            months.forEach(m => {
+                html += `<div class="mb-3">`;
+                html += `<h4 class="text-[11px] font-bold text-gray-400 uppercase tracking-wider mb-1.5">${m.name}</h4>`;
+                html += `<div class="grid grid-cols-7 sm:grid-cols-14 lg:grid-cols-31 gap-1.5">`;
+
+                let curr = new Date(startDate.getTime());
+                curr.setDate(startDate.getDate() + m.start);
+
+                const loopCount = m.end - m.start;
+                for (let i = 0; i < loopCount; i++) {
+                    const dStr = curr.getFullYear() + '-' + String(curr.getMonth() + 1).padStart(2, '0') + '-' + String(curr.getDate()).padStart(2, '0');
+                    const score = getDayScore(dStr);
+                    const finished = score >= 70;
+                    const isToday = dStr === todayStr;
+                    const isFuture = dStr > todayStr;
+                    const missed = !finished && !isFuture && !isToday && dStr >= trackingStart;
+                    const isActive = dStr === appData.activeDate;
+                    if (finished) totalDaysFinished++;
+
+                    let bgClass = 'bg-gray-900 border-gray-800 text-gray-600';
+                    if (finished) bgClass = 'bg-emerald-500 border-emerald-400 text-gray-950 font-bold';
+                    else if (missed) bgClass = 'bg-rose-500/80 border-rose-400 text-white';
+                    else if (isToday) bgClass = 'bg-gray-800 border-amber-400 text-amber-300 font-bold';
+
+                    if (isToday) bgClass += ' ring-2 ring-amber-400';
+                    else if (isActive) bgClass += ' ring-2 ring-white';
+
+                    const displayDate = curr.toLocaleDateString('en-US', { month: 'short', day: 'numeric' });
+                    const status = finished ? 'finished' : (missed ? 'not completed' : (isToday ? 'you are here' : ''));
+                    html += `
+                        <button type="button" ${isToday ? 'id="heat-today"' : ''} onclick="selectDateFromPicker('${dStr}')" title="${displayDate}: ${score}% ${status}" class="relative w-7 h-7 rounded-md border flex items-center justify-center text-[9px] transition hover:scale-110 ${bgClass}">
+                            ${curr.getDate()}
+                            ${isToday ? '<span class="absolute -top-1 -right-1 w-2.5 h-2.5 rounded-full bg-amber-400 border border-gray-900"></span>' : ''}
+                        </button>
+                    `;
+
+                    curr.setDate(curr.getDate() + 1);
+                }
+
+                html += `</div></div>`;
+            });
+
+            container.innerHTML = html;
+            document.getElementById('yearlyCompletedCount').innerText = `${totalDaysFinished} Days Completed`;
+
+            const legend = document.getElementById('yearlyLegend');
+            if (legend) {
+                const todayLabel = new Date().toLocaleDateString('en-US', { weekday: 'short', month: 'short', day: 'numeric', year: 'numeric' });
+                legend.innerHTML = `
+                    <span class="px-2 py-1 rounded-md bg-amber-500/15 text-amber-300 border border-amber-500/30 font-semibold">📍 You are here: ${todayLabel}</span>
+                    <span class="flex items-center space-x-1.5"><span class="w-3 h-3 rounded bg-emerald-500"></span><span class="text-gray-400">Finished (70%+)</span></span>
+                    <span class="flex items-center space-x-1.5"><span class="w-3 h-3 rounded bg-rose-500/80"></span><span class="text-gray-400">Not completed</span></span>
+                    <span class="flex items-center space-x-1.5"><span class="w-3 h-3 rounded bg-gray-800 border border-gray-700"></span><span class="text-gray-400">Upcoming / not tracked yet</span></span>
+                    <button type="button" onclick="scrollHeatmapToToday()" class="px-2 py-1 rounded-md bg-gray-800 hover:bg-gray-700 text-white font-semibold border border-gray-700 transition">Go to today</button>
+                `;
+            }
+
+            renderHabitMatrix();
+        }
+
+
+        // Share the current tracker status using the native share sheet when available.
+        async function shareProgress() {
+            const score = getDayScore(appData.activeDate);
+            const date = new Date(appData.activeDate + 'T00:00:00').toLocaleDateString();
+
+            // Calculate live streak (appData.streak never existed)
+            let streak = 0;
+            let d = new Date();
+            const todayStr = getTodayDateString();
+            while (true) {
+                const str = d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0');
+                const day = appData.days[str];
+                const dayScore = calculateDayScore(day);
+                if (dayScore >= 50 || str === todayStr) {
+                    if (dayScore >= 50) streak++;
+                    d.setDate(d.getDate() - 1);
+                } else {
+                    break;
+                }
+            }
+
+            const message = `My Glow-Up & Fitness Tracker status for ${date}: ${score}% completed. Active streak: ${streak} days.`;
+            try {
+                if (navigator.share) {
+                    await navigator.share({ title: 'Glow-Up & Fitness Tracker', text: message, url: location.href });
+                } else if (navigator.clipboard && navigator.clipboard.writeText) {
+                    await navigator.clipboard.writeText(message + '\n' + location.href);
+                    alert('Progress copied to clipboard.');
+                } else {
+                    prompt('Copy your progress:', message + '\n' + location.href);
+                }
+            } catch (err) {
+                if (err && err.name !== 'AbortError') console.error('Unable to share progress:', err);
+            }
+        }
+
+        async function copyPageLink() {
+            const link = location.href;
+            try {
+                if (navigator.clipboard && navigator.clipboard.writeText) {
+                    await navigator.clipboard.writeText(link);
+                } else {
+                    const field = document.createElement('textarea');
+                    field.value = link;
+                    field.style.position = 'fixed';
+                    field.style.opacity = '0';
+                    document.body.appendChild(field);
+                    field.select();
+                    const copied = document.execCommand('copy');
+                    field.remove();
+                    if (!copied) throw new Error('Copy command was not successful');
+                }
+                const button = document.getElementById('copyBtnText');
+                if (button) {
+                    const oldText = button.innerText;
+                    button.innerText = 'Copied!';
+                    setTimeout(() => { button.innerText = oldText; }, 1800);
+                }
+            } catch (err) {
+                prompt('Copy this page link:', link);
+            }
+        }
+
+        window.onload = function() {
+            loadState();
+            renderCalendarGrid();
+            renderYearlyHeatmap();
+            renderHabits();
+            renderGymWorkoutTab();
+            renderGymJourneyCounter();
+            updateGlobalMetrics();
+            updateAuthUI();
+        };
+    </script>
+
+    <!-- Habit Editor Modal -->
+    <div id="habitEditorModal" class="fixed inset-0 bg-black/80 backdrop-blur-sm z-[90] flex items-center justify-center p-4 hidden">
+        <div class="bg-gray-900 border border-gray-800 rounded-2xl p-6 w-full max-w-sm shadow-2xl">
+            <h3 id="habitEditorTitle" class="text-white font-bold text-base mb-3">Add a new habit</h3>
+            <input type="text" id="habitEditorInput" maxlength="80" placeholder="Type your habit here..." onkeydown="if(event.key==='Enter'){saveHabitEditor();}" class="w-full bg-gray-950 border border-gray-700 text-white text-sm px-3 py-2.5 rounded-xl focus:outline-none focus:border-emerald-500 mb-4">
+            <div class="grid grid-cols-2 gap-3">
+                <button type="button" onclick="closeHabitEditor()" class="py-2.5 rounded-xl bg-gray-800 hover:bg-gray-700 text-white text-xs font-bold transition">Cancel</button>
+                <button type="button" id="habitEditorSaveBtn" onclick="saveHabitEditor()" class="py-2.5 rounded-xl bg-emerald-500 hover:bg-emerald-600 text-gray-950 text-xs font-bold transition">Save</button>
+            </div>
+        </div>
+    </div>
+</body>
+</html>
