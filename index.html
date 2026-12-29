@@ -39,15 +39,15 @@
     <!-- Google Fonts -->
     <link rel="preconnect" href="https://fonts.googleapis.com">
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700;800&display=swap" rel="stylesheet">
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700;800&display=swap" media="print" onload="this.media='all'" rel="stylesheet">
     <!-- FontAwesome Icons -->
     <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
     <!-- Canvas Confetti -->
-    <script src="https://cdn.jsdelivr.net/npm/canvas-confetti@1.6.0/dist/confetti.browser.min.js"></script>
+    <script defer src="https://cdn.jsdelivr.net/npm/canvas-confetti@1.6.0/dist/confetti.browser.min.js"></script>
     <!-- Firebase SDKs with Real Google Authentication -->
     <script type="module">
         import { initializeApp } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-app.js";
-        import { getAuth, signInWithPopup, GoogleAuthProvider, signOut, createUserWithEmailAndPassword, signInWithEmailAndPassword, onAuthStateChanged } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-auth.js";
+        import { getAuth, signInWithPopup, GoogleAuthProvider, signOut, createUserWithEmailAndPassword, signInWithEmailAndPassword, onAuthStateChanged, sendPasswordResetEmail } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-auth.js";
         import { getFirestore, doc, getDoc, setDoc } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-firestore.js";
 
         window.GoogleAuthProvider = GoogleAuthProvider;
@@ -55,10 +55,12 @@
         window.getDoc = getDoc;
         window.setDoc = setDoc;
         window.cloudReady = false;
+        window.cloudState = 'syncing';
         window.signInWithPopup = signInWithPopup;
         window.signOut = signOut;
         window.createUserWithEmailAndPassword = createUserWithEmailAndPassword;
         window.signInWithEmailAndPassword = signInWithEmailAndPassword;
+        window.sendPasswordResetEmail = sendPasswordResetEmail;
 
         try {
             const defaultFirebaseConfig = {
@@ -78,9 +80,27 @@
 
             onAuthStateChanged(window.firebaseAuth, async (user) => {
                 window.cloudReady = false;
+                window.cloudState = 'syncing';
+                if (user) localStorage.setItem('tracker_signed', '1');
+                else {
+                    localStorage.removeItem('tracker_signed');
+                    document.getElementById('authModal')?.classList.remove('checking');
+                }
                 // Wait until local data has been loaded
                 if (document.readyState !== 'complete') await new Promise(r => window.addEventListener('load', r, { once: true }));
+                const gate = document.getElementById('authModal');
+                gate.classList.remove('checking');
+                gate.classList.toggle('gate', !user);
+                gate.classList.toggle('hidden', !!user);
                 if (user) {
+                    // Never show one person's saved progress to another on a shared device
+                    const owner = localStorage.getItem('tracker_owner');
+                    localStorage.setItem('tracker_owner', user.uid);
+                    if (owner && owner !== user.uid) {
+                        localStorage.removeItem('lifetime_glowup_tracker_v3');
+                        location.reload();
+                        return;
+                    }
                     if (typeof appData !== 'undefined') {
                         appData.userAccount = {
                             uid: user.uid,
@@ -94,6 +114,7 @@
                             const snap = await getDoc(userRef);
                             if (snap.exists() && snap.data().appData) {
                                 Object.assign(appData, snap.data().appData);
+                                appData.selectedYear = String(new Date().getFullYear());
                                 if (appData.habitsConfig) { HABITS_CONFIG = appData.habitsConfig; }
                                 delete appData.registeredAccounts;
                                 renderHabits();
@@ -101,6 +122,7 @@
                             }
                             window.cloudReady = true;
                         } catch(e) {
+                            window.cloudState = 'error';
                             console.debug("Firestore sync fetch note:", e);
                         }
                         if (typeof saveState === 'function') saveState();
@@ -177,6 +199,13 @@ html.light [class~="hover:text-white"]:hover{color:#111827}
     apply();
 })();
 </script>
+<style>#authModal.gate{background:#0b0f19!important;z-index:200}#authModal.gate [onclick="closeAuthModal()"]{display:none}#authModal.checking>*{visibility:hidden}</style>
+<script>setTimeout(function(){var g=document.getElementById('authModal');if(g)g.classList.remove('checking')},8000)
+if(!localStorage.getItem('tracker_signed'))document.addEventListener('DOMContentLoaded',function(){document.getElementById('authModal').classList.remove('checking')})</script>
+<style>.login-globe{display:none;position:fixed;top:calc(1rem + env(safe-area-inset-top,0px));right:1rem}#authModal.gate .login-globe{display:flex;gap:.5rem}html.light #authModal.gate{background:#f3f4f6!important}</style>
+<link rel="modulepreload" href="https://www.gstatic.com/firebasejs/11.6.1/firebase-app.js">
+<link rel="modulepreload" href="https://www.gstatic.com/firebasejs/11.6.1/firebase-auth.js">
+<link rel="modulepreload" href="https://www.gstatic.com/firebasejs/11.6.1/firebase-firestore.js">
 </head>
 <body class="bg-[#0b0f17] text-gray-100 font-sans min-h-screen selection:bg-emerald-500 selection:text-gray-950">
 
@@ -267,7 +296,7 @@ html.light [class~="hover:text-white"]:hover{color:#111827}
             <div class="bg-[#131b2e] border border-gray-800 rounded-2xl p-4 flex items-center justify-between shadow-xl">
                 <div>
                     <span class="text-[11px] font-semibold text-gray-400 uppercase tracking-wider">Cloud Status</span>
-                    <h2 class="text-xs font-bold text-gray-300 mt-1" id="cloudStatusText">Local Safe & Secure</h2>
+                    <h2 class="text-xs font-bold text-gray-300 mt-1" id="cloudStatusText">Saved on this device only</h2>
                 </div>
                 <div class="w-11 h-11 rounded-xl bg-blue-500/10 border border-blue-500/20 flex items-center justify-center text-blue-400 text-lg">
                     <i class="fa-solid fa-shield-halved"></i>
@@ -513,9 +542,9 @@ html.light [class~="hover:text-white"]:hover{color:#111827}
                         <p class="text-xs text-gray-400" id="yearlyCompletedCount">0 Days Completed in 2026</p>
                     </div>
                     <div class="flex items-center space-x-2">
-                        <button type="button" onclick="changeYearFilter('2025')" class="px-3 py-1.5 rounded-lg bg-gray-900 border border-gray-700 text-xs font-bold text-gray-300 hover:text-white">2025</button>
-                        <button type="button" onclick="changeYearFilter('2026')" class="px-3 py-1.5 rounded-lg bg-emerald-500 text-gray-950 text-xs font-bold">2026</button>
-                        <button type="button" onclick="changeYearFilter('2027')" class="px-3 py-1.5 rounded-lg bg-gray-900 border border-gray-700 text-xs font-bold text-gray-300 hover:text-white">2027</button>
+                        <button type="button" data-year="2025" onclick="changeYearFilter('2025')" class="px-3 py-1.5 rounded-lg bg-gray-900 border border-gray-700 text-xs font-bold text-gray-300 hover:text-white">2025</button>
+                        <button type="button" data-year="2026" onclick="changeYearFilter('2026')" class="px-3 py-1.5 rounded-lg bg-emerald-500 text-gray-950 text-xs font-bold">2026</button>
+                        <button type="button" data-year="2027" onclick="changeYearFilter('2027')" class="px-3 py-1.5 rounded-lg bg-gray-900 border border-gray-700 text-xs font-bold text-gray-300 hover:text-white">2027</button>
                     </div>
                 </div>
 
@@ -585,7 +614,7 @@ html.light [class~="hover:text-white"]:hover{color:#111827}
     </div>
 
     <!-- AUTH MODAL POPUP -->
-    <div id="authModal" class="fixed inset-0 bg-black/80 backdrop-blur-sm z-[100] flex items-center justify-center p-4 hidden">
+    <div id="authModal" class="gate checking fixed inset-0 bg-black/80 backdrop-blur-sm z-[100] flex items-center justify-center p-4"><script>if(!localStorage.getItem('tracker_signed'))document.getElementById('authModal').classList.remove('checking')</script>
         <div class="bg-[#131b2e] border border-gray-800 rounded-2xl max-w-md w-full p-6 shadow-2xl space-y-5">
             <div class="flex items-center justify-between pb-3 border-b border-gray-800">
                 <div class="flex items-center space-x-3">
@@ -634,6 +663,7 @@ html.light [class~="hover:text-white"]:hover{color:#111827}
                 <button type="button" id="authActionSubmitBtn" onclick="submitEmailAuth()" class="w-full py-3 rounded-xl bg-emerald-500 hover:bg-emerald-400 text-gray-950 text-xs font-bold transition shadow-md shadow-emerald-900/30">
                     Sign In to Account
                 </button>
+                <button type="button" id="forgotPasswordBtn" onclick="resetPassword()" class="w-full text-center text-[11px] text-gray-400 hover:text-white underline">Forgot password?</button>
             </div>
         </div>
     </div>
@@ -715,7 +745,13 @@ html.light [class~="hover:text-white"]:hover{color:#111827}
                         const user = window.firebaseAuth.currentUser;
                         const appId = typeof __app_id !== 'undefined' ? __app_id : 'default-app-id';
                         const userRef = doc(window.firebaseDb, 'artifacts', appId, 'users', user.uid, 'profile', 'data');
-                        setDoc(userRef, { appData: appData, updatedAt: new Date().toISOString() }).catch(err => {
+                        window.cloudState = 'syncing';
+                        setDoc(userRef, { appData: appData, updatedAt: new Date().toISOString() }).then(() => {
+                            window.cloudState = 'synced';
+                            updateCloudStatus();
+                        }).catch(err => {
+                            window.cloudState = 'error';
+                            updateCloudStatus();
                             console.debug("Firestore sync debug:", err);
                         });
                     }
@@ -980,6 +1016,7 @@ html.light [class~="hover:text-white"]:hover{color:#111827}
                 if (saved) {
                     const parsed = JSON.parse(saved);
                     appData = { ...appData, ...parsed };
+                    appData.selectedYear = String(new Date().getFullYear());
                     if (appData.registeredAccounts) {
                         delete appData.registeredAccounts; // old plain-text passwords
                         localStorage.setItem('lifetime_glowup_tracker_v3', JSON.stringify(appData));
@@ -1001,7 +1038,13 @@ html.light [class~="hover:text-white"]:hover{color:#111827}
                     const user = window.firebaseAuth.currentUser;
                     const appId = typeof __app_id !== 'undefined' ? __app_id : 'default-app-id';
                     const userRef = doc(window.firebaseDb, 'artifacts', appId, 'users', user.uid, 'profile', 'data');
-                    setDoc(userRef, { appData: appData, updatedAt: new Date().toISOString() }).catch(err => {
+                    window.cloudState = 'syncing';
+                        setDoc(userRef, { appData: appData, updatedAt: new Date().toISOString() }).then(() => {
+                            window.cloudState = 'synced';
+                            updateCloudStatus();
+                        }).catch(err => {
+                            window.cloudState = 'error';
+                            updateCloudStatus();
                         console.debug("Firestore sync debug:", err);
                     });
                 }
@@ -1023,11 +1066,13 @@ html.light [class~="hover:text-white"]:hover{color:#111827}
         }
 
         function closeAuthModal() {
+            if (document.getElementById('authModal').classList.contains('gate')) return;
             document.getElementById('authModal').classList.add('hidden');
         }
 
         function switchAuthMode(mode) {
             currentAuthMode = mode;
+            document.getElementById('forgotPasswordBtn').classList.toggle('hidden', mode === 'signup');
             const tabSignin = document.getElementById('authTabSignin');
             const tabSignup = document.getElementById('authTabSignup');
             const submitBtn = document.getElementById('authActionSubmitBtn');
@@ -1049,7 +1094,7 @@ html.light [class~="hover:text-white"]:hover{color:#111827}
         async function realGoogleSignIn() {
             try {
                 if (!window.firebaseAuth || !window.GoogleAuthProvider) {
-                    throw new Error("Firebase auth not initialized.");
+                    throw new Error("Still loading. Wait a few seconds and try again.");
                 }
                 const provider = new window.GoogleAuthProvider();
                 provider.setCustomParameters({ prompt: 'select_account' });
@@ -1087,6 +1132,21 @@ html.light [class~="hover:text-white"]:hover{color:#111827}
             }
         }
 
+        async function resetPassword() {
+            const email = document.getElementById('authEmailInput').value.trim();
+            if (!email) {
+                alert('Type your email address first, then click Forgot password.');
+                return;
+            }
+            try {
+                if (!window.firebaseAuth || !window.sendPasswordResetEmail) throw new Error('Cloud sign-in is unavailable. Check your connection.');
+                await window.sendPasswordResetEmail(window.firebaseAuth, email);
+                alert('If an account exists for that email, a reset link is on its way. Check your spam folder too.');
+            } catch (err) {
+                alert('Could not send the reset email: ' + (err.code || err.message));
+            }
+        }
+
         function completeSignIn(email, name, provider) {
             // Do not invent a fake UID — onAuthStateChanged already sets the real Firebase user.
             // Just close the modal and let the auth listener + saveState handle the rest.
@@ -1103,7 +1163,22 @@ html.light [class~="hover:text-white"]:hover{color:#111827}
             saveState();
         }
 
+        function updateCloudStatus() {
+            const el = document.getElementById('cloudStatusText');
+            let text = 'Saved on this device only';
+            if (window.firebaseAuth && window.firebaseAuth.currentUser) {
+                if (!navigator.onLine) text = 'Offline, saved on this device';
+                else if (window.cloudState === 'synced') text = 'Synced to your account';
+                else if (window.cloudState === 'error') text = 'Sync failed, saved on this device';
+                else text = 'Syncing...';
+            }
+            el.innerText = text;
+        }
+        window.addEventListener('online', updateCloudStatus);
+        window.addEventListener('offline', updateCloudStatus);
+
         function updateAuthUI() {
+            updateCloudStatus();
             const accountInfo = document.getElementById('authAccountInfo');
             const openBtn = document.getElementById('openAuthModalBtn');
             const avatarBadge = document.getElementById('userAvatarBadge');
@@ -1657,6 +1732,11 @@ html.light [class~="hover:text-white"]:hover{color:#111827}
         function renderYearlyHeatmap() {
             const year = appData.selectedYear || String(new Date().getFullYear());
             document.getElementById('yearlyBoxTitle').innerText = `${year} Yearly Days Finished Heatmap`;
+            document.querySelectorAll('button[data-year]').forEach(b => {
+                b.className = b.dataset.year === String(year)
+                    ? 'px-3 py-1.5 rounded-lg bg-emerald-500 text-gray-950 text-xs font-bold'
+                    : 'px-3 py-1.5 rounded-lg bg-gray-900 border border-gray-700 text-xs font-bold text-gray-300 hover:text-white';
+            });
             const container = document.getElementById('yearlyHeatmapGrid');
             const todayStr = getTodayDateString();
             const trackingStart = getTrackingStart();
@@ -1857,5 +1937,158 @@ html.light [class~="hover:text-white"]:hover{color:#111827}
             </div>
         </div>
     </div>
+<script id="langScript">
+(function(){
+const K="Language|Daily Habits & Prayers|Gym Workout Split|Yearly Heatmap & Matrix|Daily Prayers Checklist|Today|Active Streak|Today's Score|Gym Journey|Cloud Status|Synced to your account|Saved on this device only|Sync Cloud|Share Status|Settings|Theme|Light|Dark|System|Accent color|Text size|Normal|Large|Account|Your data|Download backup|Reset progress|Sign In|Sign out|Create Account|Email Address|Password|Forgot password?|Continue with Google|Cancel|Save".split('|');
+const L={
+ar:["العربية","اللغة|العادات والصلوات اليومية|جدول التمارين|الخريطة السنوية|قائمة الصلوات اليومية|اليوم|أيام متتالية|نتيجة اليوم|رحلة النادي|حالة المزامنة|تمت المزامنة مع حسابك|محفوظ على هذا الجهاز فقط|مزامنة|مشاركة|الإعدادات|المظهر|فاتح|داكن|حسب الجهاز|اللون|حجم الخط|عادي|كبير|الحساب|بياناتك|تنزيل نسخة احتياطية|إعادة ضبط التقدم|تسجيل الدخول|تسجيل الخروج|إنشاء حساب|البريد الإلكتروني|كلمة المرور|نسيت كلمة المرور؟|المتابعة باستخدام Google|إلغاء|حفظ"],
+fr:["Français","Langue|Habitudes et prières|Programme de musculation|Vue annuelle|Liste des prières|Aujourd’hui|Série en cours|Score du jour|Parcours salle|État du cloud|Synchronisé avec votre compte|Enregistré sur cet appareil|Synchroniser|Partager|Paramètres|Thème|Clair|Sombre|Système|Couleur|Taille du texte|Normale|Grande|Compte|Vos données|Télécharger une sauvegarde|Réinitialiser|Se connecter|Se déconnecter|Créer un compte|Adresse e-mail|Mot de passe|Mot de passe oublié ?|Continuer avec Google|Annuler|Enregistrer"],
+es:["Español","Idioma|Hábitos y oraciones|Rutina de gimnasio|Vista anual|Lista de oraciones|Hoy|Racha actual|Puntuación de hoy|Progreso en el gym|Estado de la nube|Sincronizado con tu cuenta|Guardado solo en este dispositivo|Sincronizar|Compartir|Ajustes|Tema|Claro|Oscuro|Sistema|Color|Tamaño del texto|Normal|Grande|Cuenta|Tus datos|Descargar copia|Borrar progreso|Iniciar sesión|Cerrar sesión|Crear cuenta|Correo electrónico|Contraseña|¿Olvidaste tu contraseña?|Continuar con Google|Cancelar|Guardar"],
+de:["Deutsch","Sprache|Gewohnheiten & Gebete|Trainingsplan|Jahresübersicht|Gebets-Checkliste|Heute|Aktuelle Serie|Heutige Punktzahl|Gym-Verlauf|Cloud-Status|Mit deinem Konto synchronisiert|Nur auf diesem Gerät gespeichert|Synchronisieren|Teilen|Einstellungen|Design|Hell|Dunkel|System|Farbe|Textgröße|Normal|Groß|Konto|Deine Daten|Sicherung herunterladen|Fortschritt löschen|Anmelden|Abmelden|Konto erstellen|E-Mail-Adresse|Passwort|Passwort vergessen?|Weiter mit Google|Abbrechen|Speichern"],
+it:["Italiano","Lingua|Abitudini e preghiere|Scheda palestra|Vista annuale|Lista delle preghiere|Oggi|Serie attiva|Punteggio di oggi|Percorso in palestra|Stato cloud|Sincronizzato con il tuo account|Salvato solo su questo dispositivo|Sincronizza|Condividi|Impostazioni|Tema|Chiaro|Scuro|Sistema|Colore|Dimensione testo|Normale|Grande|Account|I tuoi dati|Scarica backup|Azzera progressi|Accedi|Esci|Crea account|Indirizzo e-mail|Password|Password dimenticata?|Continua con Google|Annulla|Salva"],
+pt:["Português","Idioma|Hábitos e orações|Plano de treino|Visão anual|Lista de orações|Hoje|Sequência atual|Pontuação de hoje|Jornada na academia|Status da nuvem|Sincronizado com sua conta|Salvo só neste aparelho|Sincronizar|Compartilhar|Configurações|Tema|Claro|Escuro|Sistema|Cor|Tamanho do texto|Normal|Grande|Conta|Seus dados|Baixar backup|Zerar progresso|Entrar|Sair|Criar conta|E-mail|Senha|Esqueceu a senha?|Continuar com o Google|Cancelar|Salvar"],
+tr:["Türkçe","Dil|Alışkanlıklar ve namazlar|Antrenman programı|Yıllık görünüm|Namaz listesi|Bugün|Aktif seri|Bugünkü puan|Spor yolculuğu|Bulut durumu|Hesabınla eşitlendi|Yalnızca bu cihazda kayıtlı|Eşitle|Paylaş|Ayarlar|Tema|Açık|Koyu|Sistem|Renk|Yazı boyutu|Normal|Büyük|Hesap|Verilerin|Yedek indir|İlerlemeyi sıfırla|Giriş yap|Çıkış yap|Hesap oluştur|E-posta|Şifre|Şifreni mi unuttun?|Google ile devam et|İptal|Kaydet"],
+ru:["Русский","Язык|Привычки и молитвы|План тренировок|Обзор за год|Список молитв|Сегодня|Серия дней|Счёт за сегодня|Путь в зале|Состояние облака|Синхронизировано с аккаунтом|Сохранено только на этом устройстве|Синхронизация|Поделиться|Настройки|Тема|Светлая|Тёмная|Системная|Цвет|Размер текста|Обычный|Крупный|Аккаунт|Ваши данные|Скачать копию|Сбросить прогресс|Войти|Выйти|Создать аккаунт|Эл. почта|Пароль|Забыли пароль?|Продолжить с Google|Отмена|Сохранить"],
+ur:["اردو","زبان|روزانہ عادات اور نمازیں|ورزش کا پلان|سالانہ جائزہ|نمازوں کی فہرست|آج|مسلسل دن|آج کا اسکور|جم کا سفر|کلاؤڈ کی حالت|آپ کے اکاؤنٹ سے ہم آہنگ|صرف اس ڈیوائس پر محفوظ|ہم آہنگ کریں|شیئر کریں|ترتیبات|تھیم|روشن|گہرا|سسٹم|رنگ|متن کا سائز|عام|بڑا|اکاؤنٹ|آپ کا ڈیٹا|بیک اپ ڈاؤن لوڈ کریں|پیش رفت ری سیٹ کریں|سائن ان|سائن آؤٹ|اکاؤنٹ بنائیں|ای میل|پاس ورڈ|پاس ورڈ بھول گئے؟|Google کے ساتھ جاری رکھیں|منسوخ|محفوظ کریں"],
+fa:["فارسی","زبان|عادت‌ها و نمازهای روزانه|برنامه تمرین|نمای سالانه|فهرست نمازها|امروز|روزهای پیاپی|امتیاز امروز|مسیر باشگاه|وضعیت ابر|با حساب شما همگام شد|فقط روی این دستگاه ذخیره شده|همگام‌سازی|اشتراک‌گذاری|تنظیمات|پوسته|روشن|تیره|سیستم|رنگ|اندازه متن|معمولی|بزرگ|حساب|داده‌های شما|دانلود پشتیبان|بازنشانی پیشرفت|ورود|خروج|ساخت حساب|ایمیل|رمز عبور|رمز را فراموش کرده‌اید؟|ادامه با Google|لغو|ذخیره"],
+hi:["हिन्दी","भाषा|दैनिक आदतें और नमाज़|वर्कआउट प्लान|वार्षिक दृश्य|नमाज़ सूची|आज|लगातार दिन|आज का स्कोर|जिम सफ़र|क्लाउड स्थिति|आपके खाते से सिंक हो गया|सिर्फ़ इस डिवाइस पर सेव|सिंक करें|शेयर करें|सेटिंग्स|थीम|हल्का|गहरा|सिस्टम|रंग|अक्षर का आकार|सामान्य|बड़ा|खाता|आपका डेटा|बैकअप डाउनलोड करें|प्रगति रीसेट करें|साइन इन|साइन आउट|खाता बनाएँ|ईमेल|पासवर्ड|पासवर्ड भूल गए?|Google से जारी रखें|रद्द करें|सेव करें"],
+id:["Indonesia","Bahasa|Kebiasaan & Salat Harian|Jadwal Latihan|Tampilan Tahunan|Daftar Salat|Hari ini|Rentetan aktif|Skor hari ini|Perjalanan gym|Status cloud|Tersinkron dengan akunmu|Hanya tersimpan di perangkat ini|Sinkronkan|Bagikan|Pengaturan|Tema|Terang|Gelap|Sistem|Warna|Ukuran teks|Normal|Besar|Akun|Datamu|Unduh cadangan|Atur ulang progres|Masuk|Keluar|Buat akun|Alamat email|Kata sandi|Lupa kata sandi?|Lanjutkan dengan Google|Batal|Simpan"],
+zh:["中文","语言|每日习惯与礼拜|健身计划|年度视图|礼拜清单|今天|连续天数|今日得分|健身历程|云端状态|已同步到你的账户|仅保存在本设备|同步|分享|设置|主题|浅色|深色|跟随系统|主色|文字大小|标准|大|账户|你的数据|下载备份|重置进度|登录|退出登录|创建账户|邮箱|密码|忘记密码？|使用 Google 继续|取消|保存"],
+ja:["日本語","言語|毎日の習慣と礼拝|筋トレメニュー|年間ビュー|礼拝チェックリスト|今日|連続日数|今日のスコア|ジムの記録|クラウドの状態|アカウントと同期済み|この端末にのみ保存|同期|共有|設定|テーマ|ライト|ダーク|システム|アクセントカラー|文字サイズ|標準|大|アカウント|データ|バックアップを保存|進捗をリセット|ログイン|ログアウト|アカウント作成|メールアドレス|パスワード|パスワードをお忘れですか？|Googleで続行|キャンセル|保存"]};
+const alias={'Sign in':'Sign In'};
+let dict={};
+function node(n){
+  if(n.parentElement&&n.parentElement.closest('script,style,select,textarea'))return;
+  const v=n.nodeValue;
+  if(v!==n.__out)n.__en=v;
+  const t=n.__en.trim(),w=dict[alias[t]||t];
+  n.__out=w?n.__en.replace(t,()=>w):n.__en;
+  if(v!==n.__out)n.nodeValue=n.__out;
+}
+function walk(r){
+  if(r.nodeType===3)return node(r);
+  const w=document.createTreeWalker(r,NodeFilter.SHOW_TEXT);let n;
+  while((n=w.nextNode()))node(n);
+}
+function setLang(c){
+  dict={};
+  if(L[c]){const a=L[c][1].split('|');K.forEach((k,i)=>dict[k]=a[i]);}else c='en';
+  document.documentElement.lang=c;
+  document.documentElement.dir=['ar','ur','fa'].includes(c)?'rtl':'ltr';
+  try{localStorage.setItem('tracker_lang',c)}catch(e){}
+  walk(document.body);
+}
+const box=document.createElement('div');
+box.innerHTML='<p class="text-[11px] font-semibold text-gray-400 mb-2">Language</p><select class="w-full bg-gray-950 border border-gray-700 text-white text-xs px-3 py-2.5 rounded-lg"><option value="en">English</option>'+Object.keys(L).map(c=>'<option value="'+c+'">'+L[c][0]+'</option>').join('')+'</select>';
+document.querySelector('#settingsModal > div').children[0].after(box);
+const sel=box.querySelector('select');
+sel.onchange=()=>setLang(sel.value);
+const all=[sel];
+function globe(parent,before,css){
+  const g=document.createElement('label');
+  g.title='Language';g.style.cssText=css;
+  g.className='rounded-xl bg-gray-800 text-white flex items-center justify-center';
+  g.innerHTML='<span aria-hidden="true">🌐</span>';
+  const c=sel.cloneNode(true);c.setAttribute('aria-label','Language');
+  c.style.cssText='position:absolute;inset:0;width:100%;height:100%;opacity:0;cursor:pointer;color:#000;background:#fff';
+  g.appendChild(c);parent.insertBefore(g,before);all.push(c);
+  c.onchange=()=>{setLang(c.value);all.forEach(x=>x.value=c.value)};
+}
+const gear=document.querySelector('[onclick="openSettings()"]');
+globe(gear.parentNode,gear,'position:relative;width:2.25rem;height:2.25rem;flex:none');
+const am=document.getElementById('authModal');
+const lg=document.createElement('div');lg.className='login-globe';am.appendChild(lg);
+globe(lg,null,'position:relative;width:2.75rem;height:2.75rem');
+sel.onchange=()=>{setLang(sel.value);all.forEach(x=>x.value=sel.value)};
+const themes=[];
+function themeBtn(parent,before,size){
+  const g=document.createElement('label');
+  g.title='Theme';g.style.cssText='position:relative;flex:none;width:'+size+';height:'+size;
+  g.className='rounded-xl bg-gray-800 text-white flex items-center justify-center';
+  g.innerHTML='<span aria-hidden="true">🌓</span><select aria-label="Theme" style="position:absolute;inset:0;width:100%;height:100%;opacity:0;cursor:pointer;color:#000;background:#fff"><option value="light">Light</option><option value="dark">Dark</option><option value="system">System</option></select>';
+  parent.insertBefore(g,before);
+  const c=g.querySelector('select');themes.push(c);
+  const sync=()=>{const on=document.querySelector('[data-set^="theme:"][aria-pressed="true"]');if(on)c.value=on.dataset.set.split(':')[1]};
+  c.onfocus=sync;c.onchange=()=>{setSetting('theme',c.value);themes.forEach(x=>x.value=c.value)};
+  applySettings();sync();
+}
+themeBtn(gear.parentNode,gear,'2.25rem');
+themeBtn(lg,null,'2.75rem');
+let saved='en';try{saved=localStorage.getItem('tracker_lang')||'en'}catch(e){}
+all.forEach(x=>x.value=saved);setLang(saved);
+new MutationObserver(m=>m.forEach(x=>x.type==='characterData'?node(x.target):x.addedNodes.forEach(walk))).observe(document.body,{childList:true,subtree:true,characterData:true});
+})();
+</script>
+<style>[dir="rtl"] [class*="space-x-"]>*{--tw-space-x-reverse:1}[dir="rtl"] .fa-gear{margin-left:.5rem}</style>
+<style>label[title="Language"],label[title="Theme"]{background:#10b981!important;color:#000!important;border:1px solid #047857;font-size:1.1rem}</style>
+<style>
+.login-globe{display:none!important}
+#fab{position:fixed;right:1rem;bottom:calc(1rem + env(safe-area-inset-bottom,0px));z-index:210;display:flex;gap:.5rem;direction:ltr}
+#fab button{width:2.75rem;height:2.75rem;border-radius:.9rem;background:#1f2937;color:#fff;font-size:1.25rem;box-shadow:0 4px 12px #0005}
+#fabMenu{position:absolute;right:0;bottom:3.25rem;display:none;min-width:10rem;max-height:60vh;overflow:auto;background:#1f2937;border-radius:.9rem;padding:.4rem}
+#fab #fabMenu button{display:block;width:100%;height:auto;font-size:.85rem;padding:.55rem .8rem;text-align:left;box-shadow:none}
+#authModal{overflow-y:auto}#authModal>div{margin:auto}#authModal.gate{padding-bottom:5rem}
+#legal{position:fixed;inset:0;z-index:220;background:#000c;display:none;align-items:center;justify-content:center;padding:1rem}
+#legal>div{background:#fff;color:#111;border-radius:1rem;max-width:30rem;max-height:80vh;overflow:auto;padding:1.25rem;font-size:.85rem;line-height:1.5;direction:ltr;text-align:left}
+#legal h3{font-weight:700;margin:.8rem 0 .2rem}#legal p{margin:.3rem 0}
+.legal-link{display:block;margin:.5rem auto 0;font-size:.75rem;text-decoration:underline;color:#6b7280}
+</style>
+<div id="fab"><div id="fabMenu"></div><button type="button" aria-label="Language">🌐</button><button type="button" aria-label="Theme">◐</button></div>
+<div id="legal" onclick="if(event.target===this)this.style.display='none'"><div>
+<h3>Terms of Service</h3>
+<p>This is a free personal habit and fitness tracker. It is provided as it is, with no guarantee that it will always work or keep your data. Download a backup if your progress matters to you.</p>
+<p>It is not medical advice. Ask a doctor before starting a new exercise or diet plan. Keep your password private and do not misuse the site.</p>
+<h3>Privacy Policy</h3>
+<p>When you sign in, we receive your email address and, with Google, your name. Your habits and workouts are saved in your browser and in Google Firebase so they can sync between devices. The site is hosted on GitHub Pages, and it loads files from Google and other providers, which may see your IP address.</p>
+<p>We do not sell your data or show ads. To ask for your account and data to be deleted, contact the owner at <a href="https://github.com/hamzamoali123-hash/Tracker/issues" style="text-decoration:underline">this page</a> (it is public, so do not post private details there).</p>
+<p>Last updated: 29 December 2026.</p>
+<button type="button" onclick="document.getElementById('legal').style.display='none'" style="margin-top:.8rem;width:100%;padding:.6rem;border-radius:.7rem;background:#10b981;font-weight:700">Close</button>
+</div></div>
+<script>
+(function(){
+var menu=document.getElementById('fabMenu'),btn=document.querySelectorAll('#fab>button'),open=null;
+var sel=document.querySelector('#settingsModal select');
+var gear=document.querySelector('[onclick="openSettings()"]');
+gear.parentNode.querySelectorAll('label').forEach(function(l){if(l.querySelector('select'))l.remove()});
+function show(kind){
+  if(open===kind){menu.style.display='none';open=null;return}
+  open=kind;menu.innerHTML='';
+  var items=kind==='lang'?Array.from(sel.options).map(function(o){return[o.value,o.textContent]}):[['light','Light'],['dark','Dark'],['system','System']];
+  items.forEach(function(i){
+    var b=document.createElement('button');b.type='button';b.textContent=i[1];
+    b.onclick=function(){
+      if(kind==='lang'){sel.value=i[0];sel.onchange()}else setSetting('theme',i[0]);
+      menu.style.display='none';open=null;
+    };
+    menu.appendChild(b);
+  });
+  menu.style.display='block';
+}
+btn[0].onclick=function(){show('lang')};btn[1].onclick=function(){show('theme')};
+document.addEventListener('click',function(e){if(!e.target.closest('#fab')){menu.style.display='none';open=null}});
+[document.querySelector('#authModal > div'),document.querySelector('#settingsModal > div')].forEach(function(box){
+  var a=document.createElement('button');a.type='button';a.className='legal-link';a.textContent='Terms of Service & Privacy Policy';
+  a.onclick=function(){document.getElementById('legal').style.display='flex'};box.appendChild(a);
+});
+})();
+</script>
+<script>
+(function(){
+var google=document.querySelector('[onclick="realGoogleSignIn()"]');
+var row=document.createElement('div');
+row.style.cssText='display:flex;gap:.5rem;align-items:center;font-size:.8rem;color:#6b7280;margin-bottom:.75rem';
+row.innerHTML='<input type="checkbox" id="acceptTerms" style="width:1.1rem;height:1.1rem;flex:none;accent-color:#10b981"><span><label for="acceptTerms">I accept the</label> <button type="button" style="text-decoration:underline">Terms of Service &amp; Privacy Policy</button></span>';
+google.parentNode.insertBefore(row,google);
+row.querySelector('button').onclick=function(){document.getElementById('legal').style.display='flex'};
+var box=document.getElementById('acceptTerms');
+['realGoogleSignIn','submitEmailAuth'].forEach(function(name){
+  var run=window[name];
+  window[name]=function(){
+    if(!box.checked){alert('Please tick the box to accept the Terms of Service and Privacy Policy first.');return}
+    return run.apply(this,arguments);
+  };
+});
+})();
+</script>
 </body>
 </html>
