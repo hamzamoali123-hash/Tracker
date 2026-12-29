@@ -14,6 +14,7 @@
             theme: {
                 extend: {
                     colors: {
+                        emerald: { 50: 'rgb(var(--ac-50) / <alpha-value>)', 100: 'rgb(var(--ac-100) / <alpha-value>)', 200: 'rgb(var(--ac-200) / <alpha-value>)', 300: 'rgb(var(--ac-300) / <alpha-value>)', 400: 'rgb(var(--ac-400) / <alpha-value>)', 500: 'rgb(var(--ac-500) / <alpha-value>)', 600: 'rgb(var(--ac-600) / <alpha-value>)', 700: 'rgb(var(--ac-700) / <alpha-value>)', 800: 'rgb(var(--ac-800) / <alpha-value>)', 900: 'rgb(var(--ac-900) / <alpha-value>)', 950: 'rgb(var(--ac-950) / <alpha-value>)' },
                         brand: {
                             50: '#ecfdf5',
                             100: '#d1fae5',
@@ -113,6 +114,69 @@
             console.debug("Firebase init note:", err);
         }
     </script>
+<style id="settingsStyles">
+:root{--ac-50:236 253 245;--ac-100:209 250 229;--ac-200:167 243 208;--ac-300:110 231 183;--ac-400:52 211 153;--ac-500:16 185 129;--ac-600:5 150 105;--ac-700:4 120 87;--ac-800:6 95 70;--ac-900:6 78 59;--ac-950:2 44 34;color-scheme:dark}
+:root[data-accent="blue"]{--ac-50:239 246 255;--ac-100:219 234 254;--ac-200:191 219 254;--ac-300:147 197 253;--ac-400:96 165 250;--ac-500:59 130 246;--ac-600:37 99 235;--ac-700:29 78 216;--ac-800:30 64 175;--ac-900:30 58 138;--ac-950:23 37 84}
+:root[data-accent="purple"]{--ac-50:245 243 255;--ac-100:237 233 254;--ac-200:221 214 254;--ac-300:196 181 253;--ac-400:167 139 250;--ac-500:139 92 246;--ac-600:124 58 237;--ac-700:109 40 217;--ac-800:91 33 182;--ac-900:76 29 149;--ac-950:46 16 101}
+:root[data-accent="pink"]{--ac-50:253 242 248;--ac-100:252 231 243;--ac-200:251 207 232;--ac-300:249 168 212;--ac-400:244 114 182;--ac-500:236 72 153;--ac-600:219 39 119;--ac-700:190 24 93;--ac-800:157 23 77;--ac-900:131 24 67;--ac-950:80 7 36}
+:root[data-accent="orange"]{--ac-50:255 247 237;--ac-100:255 237 213;--ac-200:254 215 170;--ac-300:253 186 116;--ac-400:251 146 60;--ac-500:249 115 22;--ac-600:234 88 12;--ac-700:194 65 12;--ac-800:154 52 18;--ac-900:124 45 18;--ac-950:67 20 7}
+
+html[data-text="large"]{font-size:112.5%}
+html[data-text="large"] [class~="text-[9px]"]{font-size:11px}
+html[data-text="large"] [class~="text-[10px]"]{font-size:12px}
+html[data-text="large"] [class~="text-[11px]"]{font-size:13px}
+
+html.light{color-scheme:light}
+html.light body{background:#f3f4f6;color:#111827}
+html.light [class~="bg-[#131b2e]"],html.light [class~="bg-[#131b2e]/60"],html.light [class~="bg-gray-900"]{background-color:#fff}
+html.light [class~="bg-[#0b0f17]"],html.light [class~="bg-[#0b0f17]/50"],html.light [class~="bg-gray-950"]{background-color:#f9fafb}
+html.light [class~="bg-gray-800"],html.light [class~="bg-gray-800/70"]{background-color:#e5e7eb}
+html.light [class~="border-gray-800"]{border-color:#e5e7eb}
+html.light [class~="border-gray-700"]{border-color:#d1d5db}
+html.light [class~="text-white"]:not([class~="bg-rose-500"]):not([class~="bg-rose-500/80"]),
+html.light [class~="text-gray-100"],html.light [class~="text-gray-200"]{color:#111827}
+html.light [class~="text-gray-300"]{color:#374151}
+html.light [class~="text-gray-400"],html.light [class~="text-gray-500"],html.light [class~="text-gray-600"]{color:#6b7280}
+html.light [class~="text-emerald-400"]{color:rgb(var(--ac-700))}
+html.light [class~="text-teal-400"]{color:#0f766e}
+html.light [class~="text-blue-400"]{color:#1d4ed8}
+html.light [class~="text-rose-400"]{color:#be123c}
+html.light [class~="text-amber-300"],html.light [class~="text-amber-400"]{color:#b45309}
+html.light [class~="ring-white"]{--tw-ring-color:#111827}
+html.light [class~="hover:bg-gray-700"]:hover,html.light [class~="hover:bg-gray-800"]:hover{background-color:#d1d5db}
+html.light [class~="hover:text-white"]:hover{color:#111827}
+</style>
+<script>
+(function(){
+    var KEY = 'glowup_settings_v1';
+    var s = { theme: 'system', accent: 'green', text: 'normal' };
+    try { Object.assign(s, JSON.parse(localStorage.getItem(KEY) || '{}')); } catch (e) {}
+    var mq = window.matchMedia('(prefers-color-scheme: dark)');
+    function apply() {
+        var dark = s.theme === 'dark' || (s.theme === 'system' && mq.matches);
+        var r = document.documentElement;
+        r.classList.toggle('dark', dark);
+        r.classList.toggle('light', !dark);
+        r.setAttribute('data-accent', s.accent);
+        r.setAttribute('data-text', s.text);
+        document.querySelectorAll('[data-set]').forEach(function (b) {
+            var p = b.getAttribute('data-set').split(':');
+            var on = s[p[0]] === p[1];
+            b.setAttribute('aria-pressed', on);
+            b.style.outline = on ? '2px solid rgb(var(--ac-500))' : 'none';
+        });
+    }
+    window.setSetting = function (k, v) {
+        s[k] = v;
+        try { localStorage.setItem(KEY, JSON.stringify(s)); } catch (e) {}
+        apply();
+    };
+    window.applySettings = apply;
+    if (mq.addEventListener) mq.addEventListener('change', apply);
+    else mq.addListener(apply);
+    apply();
+})();
+</script>
 </head>
 <body class="bg-[#0b0f17] text-gray-100 font-sans min-h-screen selection:bg-emerald-500 selection:text-gray-950">
 
@@ -150,6 +214,8 @@
                     <span>Share Status</span>
                 </button>
                 
+                <button type="button" onclick="openSettings()" class="w-9 h-9 flex-shrink-0 rounded-xl bg-gray-900 border border-gray-800 text-gray-300 flex items-center justify-center" title="Settings" aria-label="Settings"><i class="fa-solid fa-gear"></i></button>
+
                 <!-- Account / Auth Trigger -->
                 <div id="authAccountInfo" class="hidden items-center space-x-2 bg-gray-900 border border-gray-800 px-3 py-1.5 rounded-xl">
                     <div id="userAvatarBadge" class="w-7 h-7 rounded-lg bg-emerald-500 text-gray-950 font-bold text-xs flex items-center justify-center">U</div>
@@ -496,6 +562,27 @@
         <p>30-Day Glow-Up & Fitness Tracker • Built for Lifetime Discipline & Self-Mastery.</p>
         <button type="button" onclick="copyPageLink()" class="text-emerald-400 hover:underline font-semibold" id="copyBtnText">Copy Link</button>
     </footer>
+
+    <!-- SETTINGS MODAL -->
+    <div id="settingsModal" class="fixed inset-0 bg-black/80 backdrop-blur-sm z-[80] flex items-center justify-center p-4 hidden" onclick="if(event.target===this)closeSettings()">
+        <div class="bg-[#131b2e] border border-gray-800 rounded-2xl max-w-sm w-full p-6 shadow-2xl space-y-5 max-h-[90vh] overflow-y-auto">
+            <div class="flex items-center justify-between pb-3 border-b border-gray-800">
+                <h3 class="text-base font-bold text-white"><i class="fa-solid fa-gear mr-2"></i>Settings</h3>
+                <button type="button" onclick="closeSettings()" class="text-gray-400 hover:text-white" aria-label="Close"><i class="fa-solid fa-xmark text-lg"></i></button>
+            </div>
+            <div><p class="text-[11px] font-semibold text-gray-400 uppercase tracking-wider mb-2">Theme</p><div class="grid grid-cols-3 gap-2"><button type="button" data-set="theme:light" onclick="setSetting('theme','light')" class="py-2.5 rounded-xl bg-gray-900 border border-gray-700 text-gray-200 text-xs font-bold">Light</button><button type="button" data-set="theme:dark" onclick="setSetting('theme','dark')" class="py-2.5 rounded-xl bg-gray-900 border border-gray-700 text-gray-200 text-xs font-bold">Dark</button><button type="button" data-set="theme:system" onclick="setSetting('theme','system')" class="py-2.5 rounded-xl bg-gray-900 border border-gray-700 text-gray-200 text-xs font-bold">System</button></div></div>
+            <div><p class="text-[11px] font-semibold text-gray-400 uppercase tracking-wider mb-2">Accent color</p><div class="flex space-x-4 pl-1"><button type="button" data-set="accent:green" onclick="setSetting('accent','green')" class="w-9 h-9 rounded-full" style="background:#10b981;outline-offset:2px" title="Green" aria-label="Green"></button><button type="button" data-set="accent:blue" onclick="setSetting('accent','blue')" class="w-9 h-9 rounded-full" style="background:#3b82f6;outline-offset:2px" title="Blue" aria-label="Blue"></button><button type="button" data-set="accent:purple" onclick="setSetting('accent','purple')" class="w-9 h-9 rounded-full" style="background:#8b5cf6;outline-offset:2px" title="Purple" aria-label="Purple"></button><button type="button" data-set="accent:pink" onclick="setSetting('accent','pink')" class="w-9 h-9 rounded-full" style="background:#ec4899;outline-offset:2px" title="Pink" aria-label="Pink"></button><button type="button" data-set="accent:orange" onclick="setSetting('accent','orange')" class="w-9 h-9 rounded-full" style="background:#f97316;outline-offset:2px" title="Orange" aria-label="Orange"></button></div></div>
+            <div><p class="text-[11px] font-semibold text-gray-400 uppercase tracking-wider mb-2">Text size</p><div class="grid grid-cols-2 gap-2"><button type="button" data-set="text:normal" onclick="setSetting('text','normal')" class="py-2.5 rounded-xl bg-gray-900 border border-gray-700 text-gray-200 text-xs font-bold">Normal</button><button type="button" data-set="text:large" onclick="setSetting('text','large')" class="py-2.5 rounded-xl bg-gray-900 border border-gray-700 text-gray-200 text-xs font-bold">Large</button></div></div>
+            <div><p class="text-[11px] font-semibold text-gray-400 uppercase tracking-wider mb-2">Account</p>
+                <p class="text-xs text-gray-300 mb-2 break-all" id="settingsAccountText"></p>
+                <button type="button" id="settingsAccountBtn" onclick="settingsAccountAction()" class="w-full py-2.5 rounded-xl bg-gray-800 text-white text-xs font-bold"></button>
+            </div>
+            <div class="space-y-2"><p class="text-[11px] font-semibold text-gray-400 uppercase tracking-wider mb-2">Your data</p>
+                <button type="button" onclick="downloadBackup()" class="w-full py-2.5 rounded-xl bg-emerald-500 text-gray-950 text-xs font-bold">Download backup</button>
+                <button type="button" onclick="confirmResetAll()" class="w-full py-2.5 rounded-xl bg-rose-500/10 text-rose-400 border border-rose-500/30 text-xs font-bold">Reset progress</button>
+            </div>
+        </div>
+    </div>
 
     <!-- AUTH MODAL POPUP -->
     <div id="authModal" class="fixed inset-0 bg-black/80 backdrop-blur-sm z-[100] flex items-center justify-center p-4 hidden">
@@ -1716,6 +1803,35 @@
             } catch (err) {
                 prompt('Copy this page link:', link);
             }
+        }
+
+        // --- Settings ---
+        function refreshSettingsAccount() {
+            const u = appData.userAccount;
+            document.getElementById('settingsAccountText').innerText = u ? 'Signed in as ' + (u.email || u.name) : 'Not signed in';
+            document.getElementById('settingsAccountBtn').innerText = u ? 'Sign out' : 'Sign in';
+        }
+        function openSettings() {
+            refreshSettingsAccount();
+            applySettings();
+            document.getElementById('settingsModal').classList.remove('hidden');
+        }
+        function closeSettings() {
+            document.getElementById('settingsModal').classList.add('hidden');
+        }
+        function settingsAccountAction() {
+            if (appData.userAccount) { signOutAccount(); refreshSettingsAccount(); }
+            else { closeSettings(); openAuthModal(); }
+        }
+        function downloadBackup() {
+            const url = URL.createObjectURL(new Blob([JSON.stringify(appData, null, 2)], { type: 'application/json' }));
+            const a = document.createElement('a');
+            a.href = url;
+            a.download = 'tracker-backup-' + getTodayDateString() + '.json';
+            document.body.appendChild(a);
+            a.click();
+            a.remove();
+            setTimeout(() => URL.revokeObjectURL(url), 1000);
         }
 
         window.onload = function() {
